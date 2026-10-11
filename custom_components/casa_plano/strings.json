@@ -1,0 +1,89 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Casa plano",
+        "description": "Dirección del hub donde vive el plano de la casa.",
+        "data": {
+          "url": "URL del hub"
+        }
+      }
+    },
+    "error": {
+      "sin_hub": "No se pudo leer el plano en esa dirección."
+    },
+    "abort": {
+      "already_configured": "Casa plano ya está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Casa plano",
+        "data": {
+          "reimportar": "Volver a importar del plano las entidades que aún no tienen ubicación en HA"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "ubicacion": {
+      "initiate_flow": {
+        "user": "Añadir ubicación",
+        "reconfigure": "Cambiar ubicación"
+      },
+      "entry_type": "Ubicación en el plano",
+      "step": {
+        "user": {
+          "title": "Ubicar en el plano",
+          "description": "Elige la entidad que se dibujará en el plano (por ejemplo la luz, el sensor o la cámara del dispositivo).",
+          "data": {
+            "entity_id": "Entidad"
+          }
+        },
+        "sala": {
+          "title": "Sala",
+          "description": "¿En qué sala está {entidad}?",
+          "data": {
+            "sala": "Sala"
+          }
+        },
+        "posicion": {
+          "title": "Posición en {sala}",
+          "description": "Pon la casilla (cuadrícula de 50 cm: A1 es la esquina de x {x0} / z {z0}; la última es {ultima}) o las coordenadas en metros: x entre {x0} y {x1}, z entre {z0} y {z1}. La casilla manda sobre x/z. {error}",
+          "data": {
+            "casilla": "Casilla (p. ej. C4)",
+            "x": "x",
+            "z": "z",
+            "altura": "Altura sobre el suelo",
+            "icono": "Imagen en el plano (icono)",
+            "modelo": "Modelo dibujado",
+            "tipo": "Tipo",
+            "nombre": "Nombre en el plano"
+          }
+        }
+      },
+      "error": {
+        "ya_existe": "Esa entidad ya tiene ubicación; cámbiala desde su subentrada.",
+        "casilla_mala": "Casilla no válida (usa letra y número, p. ej. C4).",
+        "faltan_coordenadas": "Pon una casilla o las coordenadas x y z.",
+        "hub": "El hub no lo ha aceptado."
+      },
+      "abort": {
+        "reconfigure_successful": "Ubicación actualizada."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "ubicacion": {
+        "name": "Ubicación en plano"
+      }
+    },
+    "image": {
+      "mapa": {
+        "name": "Mapa en plano"
+      }
+    }
+  }
+}
