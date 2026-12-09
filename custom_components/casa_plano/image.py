@@ -1,4 +1,4 @@
-"""Imagen «Mapa en plano»: la planta con el dispositivo marcado."""
+"""Imagen «Mapa en plano»: la imagen del área con el dispositivo marcado."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from . import CasaPlanoConfigEntry
 from .const import CONF_ENTITY_ID, SUBENTRY_UBICACION
 from .coordinator import CasaPlanoCoordinator
-from .mapa import dibujar
+from .mapa import marcar
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CasaPlanoConfigEntry,
@@ -55,15 +55,8 @@ class MapaImagen(CoordinatorEntity[CasaPlanoCoordinator], ImageEntity):
         d = data.get("dispositivos", {}).get(self.origen)
         if not d:
             return ""
-        s = data["salas"].get(d.get("sala"), {})
-        # cambia si se mueve este dispositivo o cambia algo de su planta (salas, muebles u otros dispositivos)
-        ids = {x["id"] for x in data["salas"].values() if x.get("nivel") == s.get("nivel")}
-        plano = data.get("plano", {})
-        planta = [sorted((x["id"], x["x"], x["z"], x["ancho"], x["fondo"], x.get("nombre"))
-                         for x in data["salas"].values() if x["id"] in ids),
-                  sorted((m.get("id"), m.get("x"), m.get("z"), m.get("rot"), m.get("nombre")) for m in plano.get("muebles", []) if m.get("sala") in ids),
-                  sorted((o.get("id"), o.get("x"), o.get("z")) for o in plano.get("dispositivos", []) if o.get("sala") in ids)]
-        return hashlib.sha1(json.dumps([d.get("sala"), d.get("x"), d.get("z"), d.get("y"), d.get("nombre"), planta],
+        # cambia si se mueve este dispositivo o cambia el área donde está (nombre, tamaño de la imagen)
+        return hashlib.sha1(json.dumps([d, data["areas"].get(d.get("area"), {})], sort_keys=True,
                                        default=str).encode()).hexdigest()
 
     def _actualizar_huella(self) -> None:
@@ -84,6 +77,10 @@ class MapaImagen(CoordinatorEntity[CasaPlanoCoordinator], ImageEntity):
 
     async def async_image(self) -> bytes | None:
         if self._png is None:
-            data = self.coordinator.data or {}
-            self._png = await self.hass.async_add_executor_job(dibujar, data.get("plano", {}), data.get("salas", {}), self.origen)
+            d = (self.coordinator.data or {}).get("dispositivos", {}).get(self.origen)
+            if not d:
+                return None
+            base = await self.coordinator.async_leer_imagen(d.get("area")) if d.get("area") else None
+            self._png = await self.hass.async_add_executor_job(
+                marcar, base, d["u"], d["v"], d.get("orientacion"), d.get("nombre") or self.origen)
         return self._png

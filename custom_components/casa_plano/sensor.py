@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import CasaPlanoConfigEntry
 from .const import CONF_ENTITY_ID, PLANTAS, SUBENTRY_UBICACION
-from .coordinator import CasaPlanoCoordinator, casilla
+from .coordinator import CasaPlanoCoordinator
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CasaPlanoConfigEntry,
@@ -52,24 +52,24 @@ class UbicacionSensor(CoordinatorEntity[CasaPlanoCoordinator], SensorEntity):
         d = self._d()
         if not d:
             return "Sin colocar"
-        s = self.coordinator.data["salas"].get(d.get("sala"))
-        return s.get("nombre", d.get("sala")) if s else d.get("sala")
+        a = self.coordinator.data["areas"].get(d.get("area"))
+        return a.get("nombre", d.get("area")) if a else d.get("area")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         d = self._d()
         if not d:
             return {"entidad": self.origen}
-        s = self.coordinator.data["salas"].get(d.get("sala"), {})
+        a = self.coordinator.data["areas"].get(d.get("area"), {})
         return {
             "entidad": self.origen,
-            "planta": PLANTAS.get(s.get("nivel"), s.get("nivel")),
-            "sala": s.get("nombre"),
-            "sala_id": d.get("sala"),
-            "casilla": casilla(s, d["x"], d["z"]) if s else None,
-            "x": d.get("x"),
-            "z": d.get("z"),
+            "planta": PLANTAS.get(a.get("nivel"), a.get("nivel")),
+            "area": a.get("nombre"),
+            "area_id": d.get("area"),
+            "u": d.get("u"),
+            "v": d.get("v"),
             "altura": d.get("y"),
+            "orientacion": d.get("orientacion"),
             "icono": d.get("icono") or "automático",
             "modelo": d.get("modelo"),
             "tipo": d.get("tipo"),

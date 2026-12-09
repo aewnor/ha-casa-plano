@@ -1,12 +1,21 @@
 {
   "domain": "casa_plano",
   "name": "Casa plano",
-  "codeowners": ["@aewnor"],
+  "codeowners": [
+    "@aewnor"
+  ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
   "documentation": "http://192.168.50.137:8090/casa-plano.html",
   "integration_type": "service",
-  "iot_class": "local_polling",
+  "iot_class": "calculated",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0",
+  "after_dependencies": [
+    "frontend",
+    "panel_custom"
+  ]
 }

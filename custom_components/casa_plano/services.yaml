@@ -1,0 +1,109 @@
+subir_area:
+  name: Subir imagen de un área
+  description: Sube (o sustituye) la imagen de planta de un área. Las posiciones de sus dispositivos se conservan.
+  fields:
+    area:
+      name: Área
+      description: Identificador del área (minúsculas, números y _), por ejemplo sala2.
+      required: true
+      selector:
+        text:
+    nombre:
+      name: Nombre
+      selector:
+        text:
+    nivel:
+      name: Planta
+      description: 0 = planta baja, 1 = primer piso, -1 = sótano.
+      selector:
+        number:
+          min: -5
+          max: 10
+          step: 1
+          mode: box
+    imagen:
+      name: Imagen (base64)
+      description: PNG de la planta, codificado en base64.
+      required: true
+      selector:
+        text:
+          multiline: true
+    escala_m:
+      name: Metros por píxel
+      description: Opcional. Solo para mostrar medidas.
+      selector:
+        number:
+          min: 0.001
+          max: 1
+          step: 0.001
+          mode: box
+subir_datos:
+  name: Subir plano completo
+  description: Sustituye todas las áreas y dispositivos (lo usa el hub al generar las imágenes).
+  fields:
+    areas:
+      name: Áreas
+      description: Lista de {id, nombre, nivel, imagen (PNG en base64, opcional), escala_m}.
+      required: true
+      selector:
+        object:
+    dispositivos:
+      name: Dispositivos
+      description: Lista de {entity_id, area, u, v, y, orientacion, nombre, icono, modelo, tipo}. u y v van de 0 a 1.
+      required: true
+      selector:
+        object:
+ubicar:
+  name: Ubicar dispositivo
+  description: Crea, mueve o quita un dispositivo sobre la imagen de su área.
+  fields:
+    entity_id:
+      name: Entidad
+      required: true
+      selector:
+        entity:
+    area:
+      name: Área
+      required: true
+      selector:
+        text:
+    u:
+      name: Horizontal (0 a 1)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.001
+          mode: box
+    v:
+      name: Vertical (0 a 1)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.001
+          mode: box
+    y:
+      name: Altura
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.05
+          unit_of_measurement: m
+          mode: box
+    orientacion:
+      name: Orientación
+      description: Grados en sentido horario desde arriba de la imagen (0 = arriba, 90 = derecha).
+      selector:
+        number:
+          min: 0
+          max: 359
+          step: 5
+          mode: box
+    quitar:
+      name: Quitar del plano
+      selector:
+        boolean:

@@ -1,109 +1,61 @@
-"""Dibuja la planta del dispositivo con su sala resaltada y el punto marcado (PNG, Pillow)."""
+"""Plano de un área con la posición del dispositivo marcada (PNG, Pillow).
+
+La imagen del área la sube el hub (o cualquier instalación) y las posiciones van en
+porcentaje de esa imagen: u = 0 es el borde izquierdo, v = 0 el superior. La orientación
+se cuenta en grados en sentido horario desde la parte alta de la imagen (0 = arriba).
+"""
 
 from __future__ import annotations
 
 import io
+import math
 import os
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .const import CASILLA, LETRAS, PLANTAS
-from .coordinator import casilla
-
-ANCHO = 900
-M = 34
-
-
 FUENTE = os.path.join(os.path.dirname(__file__), "DejaVuSans.ttf")  # con ñ y acentos
-MARGEN = 3.0  # metros de planta que se ven alrededor de la sala
+PNG_CABECERA = b"\x89PNG\r\n\x1a\n"
 
 
-def _fuente(t: int):
+def tamano_png(datos: bytes) -> tuple[int, int]:
+    """Ancho y alto de un PNG; ValueError si no lo es."""
+    if not datos.startswith(PNG_CABECERA):
+        raise ValueError("la imagen tiene que ser PNG")
     try:
-        return ImageFont.truetype(FUENTE, t)
+        with Image.open(io.BytesIO(datos)) as im:
+            return im.size
+    except OSError as err:
+        raise ValueError("PNG no válido") from err
+
+
+def _fuente(tamano: int):
+    try:
+        return ImageFont.truetype(FUENTE, tamano)
     except OSError:
-        return ImageFont.load_default(size=t)
+        return ImageFont.load_default(size=tamano)
 
 
-def dibujar(plano: dict, salas: dict, entity_id: str) -> bytes | None:
-    disp = next((d for d in plano.get("dispositivos", []) if d.get("entity_id") == entity_id), None)
-    if not disp or disp.get("sala") not in salas:
-        return None
-    sala = salas[disp["sala"]]
-    nivel = sala.get("nivel")
-    todas = [s for s in salas.values() if s.get("nivel") == nivel]
-    # ventana: la sala y MARGEN metros alrededor, sin salirse de la planta
-    px0 = min(s["x"] for s in todas); px1 = max(s["x"] + s["ancho"] for s in todas)
-    pz0 = min(s["z"] for s in todas); pz1 = max(s["z"] + s["fondo"] for s in todas)
-    x0 = max(px0, sala["x"] - MARGEN); x1 = min(px1, sala["x"] + sala["ancho"] + MARGEN)
-    z0 = max(pz0, sala["z"] - MARGEN); z1 = min(pz1, sala["z"] + sala["fondo"] + MARGEN)
-    planta = [s for s in todas if s["x"] < x1 and s["x"] + s["ancho"] > x0 and s["z"] < z1 and s["z"] + s["fondo"] > z0]
-    px = (ANCHO - 2 * M) / max(x1 - x0, 1)
-    alto = int((z1 - z0) * px) + 2 * M + 40
-    im = Image.new("RGB", (ANCHO, alto), (250, 250, 247))
+def marcar(base: bytes | None, u: float, v: float, orientacion: float | None, etiqueta: str) -> bytes:
+    """Devuelve el PNG del área con un punto en (u, v); sin imagen, una hoja en blanco con aviso."""
+    if base:
+        im = Image.open(io.BytesIO(base)).convert("RGB")
+    else:
+        im = Image.new("RGB", (900, 600), (250, 250, 247))
+        ImageDraw.Draw(im).text((450, 300), "Sin imagen de plano", fill=(90, 90, 90), font=_fuente(28), anchor="mm")
+    ancho, alto = im.size
     dr = ImageDraw.Draw(im)
-    P = lambda x, z: (M + (x - x0) * px, M + 30 + (z - z0) * px)  # noqa: E731
-    f_t, f_s, f_c = _fuente(18), _fuente(12), _fuente(10)
-
-    def caja(s):
-        return (max(s["x"], x0), max(s["z"], z0), min(s["x"] + s["ancho"], x1), min(s["z"] + s["fondo"], z1))
-
-    for s in planta:
-        es = s["id"] == sala["id"]
-        a, b, c, e = caja(s)
-        dr.rectangle([P(a, b), P(c, e)],
-                     fill=(255, 236, 200) if es else (232, 236, 230), outline=(60, 60, 60), width=3 if es else 1)
-    # muebles (por encima del suelo, por debajo de la cuadrícula)
-    ids_planta = {s["id"] for s in planta}
-    colores = {"piscina": (150, 200, 240), "arbol": (140, 185, 120), "jardinera": (170, 140, 110),
-               "pergola": (232, 222, 200), "cama": (215, 205, 235), "sofa": (210, 210, 225)}
-    for m in plano.get("muebles", []):
-        if m.get("sala") not in ids_planta:
-            continue
-        w, f = (m["ancho"], m["fondo"]) if int(m.get("rot", 0)) % 2 == 0 else (m["fondo"], m["ancho"])
-        a, b = max(m["x"], x0), max(m["z"], z0)
-        c, e = min(m["x"] + w, x1), min(m["z"] + f, z1)
-        if c <= a or e <= b:
-            continue
-        tipo = str(m.get("tipo", ""))
-        color = next((v for k, v in colores.items() if tipo.startswith(k)), (214, 214, 214))
-        dr.rectangle([P(a, b), P(c, e)], fill=color, outline=(130, 130, 130))
-        pa, pc = P(a, b), P(c, e)
-        if pc[0] - pa[0] > 34 and pc[1] - pa[1] > 12:
-            nombre = (m.get("nombre") or tipo).replace("_", " ")[:22]
-            dr.text(((pa[0] + pc[0]) / 2, (pa[1] + pc[1]) / 2), nombre, fill=(80, 80, 80), font=f_c, anchor="mm")
-    # cuadrícula y letras de la sala del dispositivo
-    ncol = int(sala["ancho"] / CASILLA + 0.999); nfil = int(sala["fondo"] / CASILLA + 0.999)
-    for i in range(ncol + 1):
-        x = min(sala["x"] + i * CASILLA, sala["x"] + sala["ancho"])
-        dr.line([P(x, sala["z"]), P(x, sala["z"] + sala["fondo"])], fill=(205, 180, 140))
-    for j in range(nfil + 1):
-        z = min(sala["z"] + j * CASILLA, sala["z"] + sala["fondo"])
-        dr.line([P(sala["x"], z), P(sala["x"] + sala["ancho"], z)], fill=(205, 180, 140))
-    if px * CASILLA >= 14:
-        for i in range(ncol):
-            letra = LETRAS[i] if i < len(LETRAS) else "A" + LETRAS[i - len(LETRAS)]
-            dr.text((P(sala["x"] + (i + .5) * CASILLA, 0)[0], P(0, sala["z"])[1] - 8), letra, fill=(150, 110, 50), font=f_c, anchor="ms")
-        for j in range(nfil):
-            dr.text((P(sala["x"], 0)[0] - 4, P(0, sala["z"] + (j + .5) * CASILLA)[1]), str(j + 1), fill=(150, 110, 50), font=f_c, anchor="rm")
-    for s in planta:
-        a, b, _, _ = caja(s)
-        dr.text((P(a, b)[0] + 4, P(a, b)[1] + 3), s.get("nombre", ""), fill=(40, 40, 110), font=f_s)
-    # resto de dispositivos de la planta
-    for d in plano.get("dispositivos", []):
-        if d is disp or d.get("sala") not in {s["id"] for s in planta} or not (x0 <= d["x"] <= x1 and z0 <= d["z"] <= z1):
-            continue
-        p = P(d["x"], d["z"])
-        dr.ellipse([p[0] - 3, p[1] - 3, p[0] + 3, p[1] + 3], fill=(150, 150, 150))
-    # el dispositivo
-    p = P(disp["x"], disp["z"])
-    dr.ellipse([p[0] - 16, p[1] - 16, p[0] + 16, p[1] + 16], outline=(220, 30, 30), width=3)
-    dr.ellipse([p[0] - 7, p[1] - 7, p[0] + 7, p[1] + 7], fill=(220, 30, 30), outline=(0, 0, 0))
-    etiqueta = disp.get("nombre") or entity_id
-    dr.text((p[0] + 20, p[1] - 8), etiqueta, fill=(160, 0, 0), font=f_s)
-    titulo = (f"{PLANTAS.get(nivel, nivel)} · {sala.get('nombre')} · casilla {casilla(sala, disp['x'], disp['z'])}"
-              f" · x {disp['x']:g} z {disp['z']:g}" + (f" · {disp['y']:g} m de alto" if disp.get("y") is not None else ""))
-    dr.text((M, 10), titulo, fill=(0, 0, 0), font=f_t)
+    x, y = u * ancho, v * alto
+    radio = max(10, ancho // 60)
+    rojo = (220, 30, 30)
+    if orientacion is not None:
+        a = math.radians(orientacion)
+        largo = radio * 3.5
+        fin = (x + math.sin(a) * largo, y - math.cos(a) * largo)  # 0 = arriba de la imagen, 90 = derecha
+        dr.line([(x, y), fin], fill=rojo, width=max(3, radio // 3))
+    dr.ellipse([x - radio, y - radio, x + radio, y + radio], outline=rojo, width=3, fill=(255, 255, 255))
+    dr.ellipse([x - radio / 2, y - radio / 2, x + radio / 2, y + radio / 2], fill=rojo)
+    if etiqueta:
+        dr.text((x + radio + 6, y - radio), etiqueta, fill=(160, 0, 0), font=_fuente(max(12, ancho // 70)))
     buf = io.BytesIO()
     im.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

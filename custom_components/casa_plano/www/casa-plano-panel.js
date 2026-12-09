@@ -1,0 +1,392 @@
+// Panel «Casa plano» de la barra lateral de Home Assistant.
+//
+// Sube la imagen de planta de un área y coloca sobre ella los dispositivos tocando la
+// imagen (o arrastrándolos). Las posiciones van en porcentaje de la imagen (0–1) y se
+// guardan con casa_plano.ubicar; no hace falta el hub. Orientación: grados en sentido
+// horario desde arriba de la imagen (0 = arriba, 90 = derecha).
+//
+// Entidades que se ofrecen para colocar: las de HA que no tienen área y aún no están en el plano.
+
+const DOMINIOS = ["light", "switch", "camera", "media_player", "climate", "fan", "vacuum", "cover",
+  "binary_sensor", "sensor", "lock", "remote"];
+const RE_AREA = /^[a-z0-9_]{1,40}$/;
+const TAMANO_MAX = 8 * 1024 * 1024;
+
+const ESTILO = `
+  :host { display: block; height: 100%; box-sizing: border-box; color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, system-ui, sans-serif); }
+  .rejilla { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; padding: 12px; box-sizing: border-box; }
+  @media (max-width: 800px) { .rejilla { grid-template-columns: 1fr; } }
+  .tarjeta { background: var(--card-background-color, #1c1c1c); border-radius: 12px; padding: 12px; box-sizing: border-box; min-width: 0; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  select, input, button { font: inherit; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color, #444); background: var(--secondary-background-color, #2a2a2a); color: var(--primary-text-color); max-width: 100%; }
+  button { cursor: pointer; }
+  button.pri { background: var(--primary-color, #03a9f4); color: #fff; border: none; }
+  button:disabled { opacity: .5; cursor: default; }
+  .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .fila > * { flex: 1 1 120px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 42vh; overflow: auto; }
+  li { padding: 6px 8px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  li:hover { background: var(--secondary-background-color, #2a2a2a); }
+  li.sel { background: var(--secondary-background-color, #2a2a2a); outline: 1px solid var(--primary-color, #03a9f4); }
+  li .pl { opacity: .65; font-size: 12px; text-align: right; }
+  .grupo { font-size: 12px; opacity: .7; margin: 10px 0 2px; }
+  .ayuda { font-size: 12px; opacity: .75; margin: 6px 0; min-height: 1em; }
+  .lienzo { margin-top: 8px; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 12px; background: #0e1420; touch-action: none; }
+  .aviso { color: var(--error-color, #db4437); }
+`;
+
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+class CasaPlanoPanel extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._listo = false;
+    this._datos = { areas: [], dispositivos: [] };
+    this._area = null;
+    this._sel = null;      // entity_id del dispositivo seleccionado
+    this._pendiente = null; // entity_id (sin ubicar) que se va a colocar con el próximo toque
+    this._imgs = {};       // área → HTMLImageElement
+    this._arrastre = null;
+    this._vista = null;    // para convertir puntero → imagen
+    this._construir();
+  }
+
+  set hass(h) {
+    this._hass = h;
+    if (!this._listo) { this._listo = true; this._cargarEstado(); }
+    // HA avisa en cada cambio de estado: se repinta la lista como mucho cada 0,5 s
+    if (!this._repinta) this._repinta = setTimeout(() => { this._repinta = null; this._pintarListas(); }, 500);
+  }
+
+  _construir() {
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>${ESTILO}</style>
+      <div class="rejilla">
+        <div class="tarjeta">
+          <h2>Áreas</h2>
+          <select id="area" aria-label="Área"></select>
+          <div class="fila">
+            <button id="nueva" type="button">Nueva área…</button>
+            <button id="subir" class="pri" type="button">Subir imagen…</button>
+            <input id="archivo" type="file" accept="image/png" hidden>
+          </div>
+          <p class="ayuda" id="avisoArea"></p>
+          <h2 style="margin-top:12px">Dispositivos</h2>
+          <input id="buscar" type="search" placeholder="Buscar…" autocomplete="off" style="width:100%">
+          <ul id="lista"></ul>
+        </div>
+        <div class="tarjeta">
+          <div id="titulo" class="ayuda" style="font-size:14px;opacity:1">Elige un área…</div>
+          <div class="lienzo"><canvas id="lienzo" width="900" height="600"></canvas></div>
+          <p class="ayuda" id="estado"></p>
+          <div id="ficha" hidden>
+            <div class="fila">
+              <label>Nombre<input id="nombre" type="text" maxlength="60"></label>
+              <label>Altura (m)<input id="y" type="number" step="0.05" min="0" max="10"></label>
+              <label>Orientación (°)<input id="ori" type="number" step="5" min="0" max="359" placeholder="sin orientación"></label>
+            </div>
+            <div class="fila"><button id="quitar" type="button">Quitar del plano</button></div>
+          </div>
+        </div>
+      </div>`;
+    this._el = (id) => root.getElementById(id);
+    this._el("area").onchange = () => { this._area = this._el("area").value || null; this._sel = null; this._pendiente = null; this._pintarTodo(); };
+    this._el("nueva").onclick = () => this._nuevaArea();
+    this._el("subir").onclick = () => this._el("archivo").click();
+    this._el("archivo").onchange = (ev) => this._subirImagen(ev.target.files[0]);
+    this._el("buscar").oninput = () => this._pintarListas();
+    this._el("nombre").onchange = () => this._guardarCampo({ nombre: this._el("nombre").value });
+    this._el("y").onchange = () => this._guardarCampo({ y: Number(this._el("y").value) });
+    this._el("ori").onchange = () => { const v = this._el("ori").value; this._guardarCampo({ orientacion: v === "" ? null : Number(v) }); };
+    this._el("quitar").onclick = () => this._quitar();
+    const c = this._el("lienzo");
+    c.onpointerdown = (ev) => this._pulsar(ev);
+    c.onpointermove = (ev) => this._mover(ev);
+    c.onpointerup = (ev) => this._soltar(ev);
+    c.onpointercancel = (ev) => this._soltar(ev);
+    window.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && this._pendiente) { this._pendiente = null; this._avisar(""); this._pintarTodo(); } });
+  }
+
+  // ------------------------------------------------------------ datos
+  async _cargarEstado() {
+    try {
+      this._datos = await this._hass.callWS({ type: "casa_plano/estado" });
+    } catch (err) {
+      this._avisar(err.message || err, true);
+      return;
+    }
+    if (!this._area || !this._datos.areas.some((a) => a.id === this._area)) this._area = this._datos.areas[0]?.id ?? null;
+    this._pintarTodo();
+  }
+
+  async _llamar(servicio, datos) {
+    try {
+      await this._hass.callService("casa_plano", servicio, datos);
+      await this._cargarEstado();
+      return true;
+    } catch (err) {
+      this._avisar(err.message || err, true);
+      return false;
+    }
+  }
+
+  async _cargarImagen(area) {
+    if (!area || this._imgs[area]) return this._imgs[area];
+    const r = await this._hass.callWS({ type: "casa_plano/imagen", area });
+    if (!r.imagen) return null;
+    const img = new Image();
+    img.src = "data:image/png;base64," + r.imagen;
+    await img.decode();
+    this._imgs[area] = img;
+    return img;
+  }
+
+  _dispositivosArea() {
+    return this._datos.dispositivos.filter((d) => d.area === this._area);
+  }
+
+  _porEntidad(id) {
+    return this._datos.dispositivos.find((d) => d.entity_id === id);
+  }
+
+  // Entidades de HA sin área y que todavía no están en el plano.
+  _pendientes() {
+    const h = this._hass;
+    if (!h?.states) return [];
+    return Object.keys(h.states)
+      .filter((id) => DOMINIOS.includes(id.split(".")[0]) && !this._porEntidad(id))
+      .filter((id) => {
+        const ent = h.entities?.[id];
+        const dev = ent?.device_id ? h.devices?.[ent.device_id] : null;
+        return !(ent?.area_id || dev?.area_id);
+      })
+      .map((id) => ({ id, nombre: h.states[id].attributes?.friendly_name || id }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }
+
+  // ------------------------------------------------------------ pintado
+  _pintarTodo() {
+    this._pintarAreas();
+    this._pintarListas();
+    this._dibujar();
+    this._pintarFicha();
+  }
+
+  _pintarAreas() {
+    const sel = this._el("area");
+    sel.innerHTML = "";
+    for (const a of this._datos.areas) {
+      const o = document.createElement("option");
+      o.value = a.id;
+      o.textContent = a.nombre + (a.nivel ? ` (planta ${a.nivel})` : "");
+      sel.appendChild(o);
+    }
+    if (!this._datos.areas.length) sel.innerHTML = '<option value="">Sin áreas todavía</option>';
+    sel.value = this._area || "";
+    const sinImagen = this._area && !this._datos.areas.find((a) => a.id === this._area)?.imagen;
+    this._el("avisoArea").textContent = sinImagen ? "Esta área todavía no tiene imagen." : "";
+    this._el("subir").disabled = !this._area && !this._datos.areas.length;
+  }
+
+  _pintarListas() {
+    const ul = this._el("lista");
+    const q = this._el("buscar").value.trim().toLowerCase();
+    const nombre = (d) => d.nombre || this._hass?.states?.[d.entity_id]?.attributes?.friendly_name || d.entity_id;
+    const ubicados = this._dispositivosArea()
+      .filter((d) => !q || (nombre(d) + " " + d.entity_id).toLowerCase().includes(q))
+      .sort((a, b) => nombre(a).localeCompare(nombre(b), "es"));
+    const pendientes = this._pendientes().filter((p) => !q || (p.nombre + " " + p.id).toLowerCase().includes(q));
+    ul.innerHTML = "";
+    const item = (texto, pl, clase, onclick) => {
+      const li = document.createElement("li");
+      li.className = clase;
+      li.innerHTML = `<span>${esc(texto)}</span><span class="pl">${esc(pl)}</span>`;
+      li.onclick = onclick;
+      ul.appendChild(li);
+    };
+    if (ubicados.length) {
+      const g = document.createElement("div");
+      g.className = "grupo";
+      g.textContent = `En esta área (${ubicados.length})`;
+      ul.appendChild(g);
+    }
+    for (const d of ubicados) {
+      item(nombre(d), `${Number(d.y ?? 0).toFixed(2)} m${d.orientacion != null ? " · " + d.orientacion + "°" : ""}`,
+        d.entity_id === this._sel ? "sel" : "", () => { this._sel = d.entity_id; this._pendiente = null; this._pintarTodo(); });
+    }
+    if (pendientes.length) {
+      const g = document.createElement("div");
+      g.className = "grupo";
+      g.textContent = `Sin área en HA (${pendientes.length})`;
+      ul.appendChild(g);
+    }
+    for (const p of pendientes) {
+      item(p.nombre, p.id, p.id === this._pendiente ? "sel" : "", () => {
+        if (!this._area) return this._avisar("Crea o elige un área primero.", true);
+        this._pendiente = p.id; this._sel = null;
+        this._avisar(`Toca en la imagen dónde está «${p.nombre}». Esc cancela.`);
+        this._pintarTodo();
+      });
+    }
+  }
+
+  _pintarFicha() {
+    const d = this._porEntidad(this._sel);
+    this._el("ficha").hidden = !d || d.area !== this._area;
+    if (!d) return;
+    this._el("nombre").value = d.nombre || "";
+    this._el("y").value = d.y ?? 1.2;
+    this._el("ori").value = d.orientacion ?? "";
+  }
+
+  async _dibujar() {
+    const c = this._el("lienzo"), ctx = c.getContext("2d");
+    const area = this._datos.areas.find((a) => a.id === this._area);
+    this._el("titulo").textContent = area ? `${area.nombre}${this._pendiente ? " · toca dónde está la entidad" : ""}` : "Elige un área…";
+    const img = area ? await this._cargarImagen(area.id) : null;
+    if (area !== this._datos.areas.find((a) => a.id === this._area)) return; // cambió mientras se cargaba
+    const W = img ? img.naturalWidth : 900, H = img ? img.naturalHeight : 600;
+    c.width = W; c.height = H;
+    this._vista = { W, H };
+    ctx.clearRect(0, 0, W, H);
+    if (img) ctx.drawImage(img, 0, 0, W, H);
+    else { ctx.fillStyle = "#8a94a6"; ctx.font = "28px system-ui"; ctx.textAlign = "center"; ctx.fillText("Sube una imagen de planta para esta área", W / 2, H / 2); }
+    const r = Math.max(10, Math.round(W / 60));
+    for (const d of this._dispositivosArea()) {
+      const x = d.u * W, y = d.v * H, sel = d.entity_id === this._sel;
+      if (d.orientacion != null) {
+        const a = (d.orientacion * Math.PI) / 180, L = r * 3.5;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * L, y - Math.cos(a) * L);
+        ctx.strokeStyle = "#f5c542"; ctx.lineWidth = Math.max(3, r / 3); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(x, y, sel ? r * 1.3 : r, 0, Math.PI * 2);
+      ctx.fillStyle = "#f5c542"; ctx.fill();
+      ctx.lineWidth = sel ? 4 : 2; ctx.strokeStyle = sel ? "#ffffff" : "#0b0f17"; ctx.stroke();
+      ctx.fillStyle = "#ffffff"; ctx.font = `${Math.max(14, Math.round(W / 60))}px system-ui`; ctx.textAlign = "left";
+      ctx.fillText(d.nombre || d.entity_id, x + r + 6, y + 5);
+    }
+  }
+
+  // ------------------------------------------------------------ interacción
+  _punto(ev) {
+    const r = this._el("lienzo").getBoundingClientRect();
+    return { u: (ev.clientX - r.left) / r.width, v: (ev.clientY - r.top) / r.height };
+  }
+
+  _cercano(u, v) {
+    if (!this._vista) return null;
+    const tol = 0.03; // fracción del ancho de la imagen
+    let mejor = null, dist = tol;
+    for (const d of this._dispositivosArea()) {
+      const k = Math.hypot(d.u - u, d.v - v);
+      if (k < dist) { dist = k; mejor = d; }
+    }
+    return mejor;
+  }
+
+  async _pulsar(ev) {
+    if (!this._vista || !this._area) return;
+    const p = this._punto(ev);
+    if (this._pendiente) {
+      const id = this._pendiente;
+      const nombre = this._hass.states[id]?.attributes?.friendly_name || id;
+      this._pendiente = null;
+      const ok = await this._llamar("ubicar", { entity_id: id, area: this._area, u: p.u, v: p.v, y: 1.2, nombre });
+      if (ok) { this._sel = id; this._avisar("Colocado. Arrástralo para afinar; altura y orientación abajo."); this._pintarTodo(); }
+      return;
+    }
+    const d = this._cercano(p.u, p.v);
+    if (!d) { this._sel = null; this._pintarTodo(); return; }
+    this._sel = d.entity_id;
+    this._arrastre = { id: d.entity_id, u: d.u, v: d.v, movido: false };
+    try { this._el("lienzo").setPointerCapture(ev.pointerId); } catch { /* puntero no activo (p. ej. un clic sintético) */ }
+    this._pintarTodo();
+  }
+
+  _mover(ev) {
+    if (!this._arrastre) return;
+    const p = this._punto(ev);
+    const d = this._porEntidad(this._arrastre.id);
+    if (!d) return;
+    d.u = Math.min(1, Math.max(0, p.u));
+    d.v = Math.min(1, Math.max(0, p.v));
+    this._arrastre.movido = true;
+    this._dibujar();
+  }
+
+  async _soltar() {
+    const a = this._arrastre;
+    this._arrastre = null;
+    if (!a || !a.movido) return;
+    const d = this._porEntidad(a.id);
+    await this._llamar("ubicar", { entity_id: d.entity_id, area: d.area, u: d.u, v: d.v });
+  }
+
+  async _guardarCampo(cambios) {
+    const d = this._porEntidad(this._sel);
+    if (!d) return;
+    const datos = { entity_id: d.entity_id, area: d.area, u: d.u, v: d.v };
+    if ("nombre" in cambios) datos.nombre = cambios.nombre.trim();
+    if ("y" in cambios && Number.isFinite(cambios.y)) datos.y = Math.min(10, Math.max(0, cambios.y));
+    if ("orientacion" in cambios) datos.orientacion = cambios.orientacion;
+    await this._llamar("ubicar", datos);
+  }
+
+  async _quitar() {
+    const d = this._porEntidad(this._sel);
+    if (!d) return;
+    if (!window.confirm(`¿Quitar «${d.nombre || d.entity_id}» del plano?`)) return;
+    if (await this._llamar("ubicar", { entity_id: d.entity_id, area: d.area, u: d.u, v: d.v, quitar: true })) this._sel = null;
+    this._pintarTodo();
+  }
+
+  async _nuevaArea() {
+    const id = (window.prompt("Identificador del área (minúsculas, números y _; por ejemplo sala2):") || "").trim();
+    if (!id) return;
+    if (!RE_AREA.test(id)) return this._avisar("El identificador solo admite minúsculas, números y _.", true);
+    const nombre = (window.prompt("Nombre que se verá en el panel:", id) || id).trim();
+    this._area = id;
+    this._avisar(`Área «${nombre}» creada al subir su imagen.`);
+    this._pendienteArea = { id, nombre };
+    this._el("archivo").click();
+  }
+
+  async _subirImagen(archivo) {
+    this._el("archivo").value = "";
+    if (!archivo) return;
+    if (archivo.type !== "image/png") return this._avisar("La imagen tiene que ser PNG.", true);
+    if (archivo.size > TAMANO_MAX) return this._avisar("La imagen pasa de 8 MB.", true);
+    const nueva = this._pendienteArea;
+    this._pendienteArea = null;
+    const area = nueva?.id || this._area;
+    if (!area) return this._avisar("Crea o elige un área primero.", true);
+    const base64 = await new Promise((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onload = () => resolve(String(lector.result).split(",")[1]);
+      lector.onerror = () => reject(lector.error);
+      lector.readAsDataURL(archivo);
+    });
+    const actual = this._datos.areas.find((a) => a.id === area);
+    const ok = await this._llamar("subir_area", {
+      area, nombre: nueva?.nombre || actual?.nombre || area, nivel: actual?.nivel ?? 0, imagen: base64,
+    });
+    if (ok) {
+      delete this._imgs[area];
+      this._area = area;
+      this._avisar("Imagen subida.");
+      this._pintarTodo();
+    }
+  }
+
+  _avisar(texto, error = false) {
+    const p = this._el("estado");
+    p.textContent = texto;
+    p.className = error ? "ayuda aviso" : "ayuda";
+  }
+}
+
+if (!customElements.get("casa-plano-panel")) customElements.define("casa-plano-panel", CasaPlanoPanel);
