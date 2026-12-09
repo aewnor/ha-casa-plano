@@ -9,9 +9,19 @@ falta el hub: una instalación pública sube su imagen y coloca los dispositivos
   (0 = arriba, 90 = derecha).
 - Panel «Casa plano» en la barra lateral (solo administradores): elige el área, sube su imagen, toca la
   imagen para colocar una entidad o arrástrala, y ajusta nombre, altura y orientación.
+- Desde el propio dispositivo: la página de cada dispositivo de HA (Ajustes → Dispositivos) lleva
+  una tarjeta «Casa plano» con dónde está y un botón «Ubicar en el plano» / «Cambiar ubicación».
+  Abre el panel con `/casa-plano?dispositivo=<device_id>`: si ya está colocado, sale seleccionado en
+  su área; si no, queda listo para colocarlo con un toque en el área que se llame como la suya en HA.
+  HA no deja que una integración añada cosas a la página de un dispositivo ajeno, así que la tarjeta
+  la pone `www/casa-plano-dispositivo.js`, cargado en todo el frontend (`add_extra_js_url`). Si una
+  versión futura de HA cambia esa página y no encuentra dónde ponerla, simplemente no aparece.
 - Servicios:
   - `casa_plano.subir_area`: sube o sustituye la imagen de un área (`area`, `imagen` en base64,
-    `nombre`, `nivel`). Las posiciones de sus dispositivos se conservan.
+    `nombre`, `nivel`). Sin marco, las posiciones (u, v) se conservan tal cual. Con `marco_m`
+    (`[x0, z0, x1, z1]` en metros de lo que cubre la imagen) HA recalcula u y v de los dispositivos
+    del área para que sigan en el mismo sitio si la imagen nueva abarca más o menos; el marco viejo
+    es el guardado o, si no lo hay, `marco_anterior_m`.
   - `casa_plano.subir_datos`: sustituye todas las áreas y dispositivos (lo usa el hub, ver
     `pi-games-hub/scripts/casa-plano-ha.py`).
   - `casa_plano.ubicar`: crea, mueve o quita (`quitar: true`) un dispositivo.

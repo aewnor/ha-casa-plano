@@ -16,7 +16,7 @@ from types import MappingProxyType
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.components import panel_custom, websocket_api
+from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
@@ -24,8 +24,8 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
-from .const import (CONF_DEVICE_ID, CONF_ENTITY_ID, DOMAIN, PANEL_JS, PANEL_NOMBRE, PANEL_URL,
-                    SUBENTRY_UBICACION)
+from .const import (CONF_DEVICE_ID, CONF_ENTITY_ID, DISPOSITIVO_JS, DOMAIN, PANEL_JS, PANEL_NOMBRE,
+                    PANEL_URL, SUBENTRY_UBICACION, VERSION)
 from .coordinator import CasaPlanoCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +50,7 @@ _AREA_DATOS = vol.Schema({
     vol.Optional("nivel", default=0): vol.Coerce(int),
     vol.Optional("imagen"): _decodificar,
     vol.Optional("escala_m"): vol.Coerce(float),
+    vol.Optional("marco_m"): vol.All([vol.Coerce(float)], vol.Length(min=4, max=4)),
 }, extra=vol.REMOVE_EXTRA)
 
 SCHEMA_SUBIR_AREA = vol.Schema({
@@ -58,6 +59,8 @@ SCHEMA_SUBIR_AREA = vol.Schema({
     vol.Optional("nivel", default=0): vol.Coerce(int),
     vol.Required("imagen"): _decodificar,
     vol.Optional("escala_m"): vol.Coerce(float),
+    vol.Optional("marco_m"): vol.All([vol.Coerce(float)], vol.Length(min=4, max=4)),
+    vol.Optional("marco_anterior_m"): vol.All([vol.Coerce(float)], vol.Length(min=4, max=4)),
 })
 
 SCHEMA_SUBIR_DATOS = vol.Schema({
@@ -104,8 +107,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def subir_area(call: ServiceCall) -> None:
         try:
-            await _coordinador(hass).async_subir_area(call.data["area"], call.data.get("nombre"),
-                                                      call.data["nivel"], call.data["imagen"], call.data.get("escala_m"))
+            await _coordinador(hass).async_subir_area(
+                call.data["area"], call.data.get("nombre"), call.data["nivel"], call.data["imagen"],
+                call.data.get("escala_m"), call.data.get("marco_m"), call.data.get("marco_anterior_m"))
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
 
@@ -132,12 +136,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     websocket_api.async_register_command(hass, ws_estado)
     websocket_api.async_register_command(hass, ws_imagen)
 
+    www = Path(__file__).parent / "www"
     await hass.http.async_register_static_paths([
-        StaticPathConfig(PANEL_JS, str(Path(__file__).parent / "www" / "casa-plano-panel.js"), False)])
+        StaticPathConfig(PANEL_JS, str(www / "casa-plano-panel.js"), False),
+        StaticPathConfig(DISPOSITIVO_JS, str(www / "casa-plano-dispositivo.js"), False)])
     if "panel_custom" in hass.config.components:  # con el frontend de HA (en pruebas no lo hay)
         await panel_custom.async_register_panel(
-            hass, frontend_url_path=PANEL_URL, webcomponent_name=PANEL_NOMBRE, module_url=PANEL_JS,
+            hass, frontend_url_path=PANEL_URL, webcomponent_name=PANEL_NOMBRE, module_url=f"{PANEL_JS}?v={VERSION}",
             sidebar_title="Casa plano", sidebar_icon="mdi:floor-plan", require_admin=True)
+    if "frontend" in hass.config.components:
+        frontend.add_extra_js_url(hass, f"{DISPOSITIVO_JS}?v={VERSION}")
     return True
 
 

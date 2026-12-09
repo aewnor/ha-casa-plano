@@ -138,3 +138,37 @@ async def test_websocket_estado(hass, hass_ws_client):
     await ws.send_json({"id": 2, "type": "casa_plano/imagen", "area": "cocina"})
     r = await ws.receive_json()
     assert r["success"] and base64.b64decode(r["result"]["imagen"])[:4] == b"\x89PNG"
+
+
+async def test_subir_area_con_marco_recoloca_en_metros(hass):
+    """Al cambiar la imagen por otra con más contexto, el dispositivo sigue en el mismo sitio."""
+    entry, _ = await _montar(hass)
+    await _areas(hass)  # imagen v0.2 sin marco: 0..4 m × 0..2 m
+    await hass.services.async_call(DOMAIN, "ubicar", {"entity_id": "light.cocina", "area": "cocina", "u": 0.25, "v": 0.5}, blocking=True)
+    # nueva imagen de 0..8 m × −1..3 m: el punto (1 m, 1 m) pasa a u 0.125, v 0.5
+    await hass.services.async_call(DOMAIN, "subir_area", {
+        "area": "cocina", "nombre": "Cocina", "imagen": b64(png(400, 200)),
+        "marco_m": [0, -1, 8, 3], "marco_anterior_m": [0, 0, 4, 2]}, blocking=True)
+    d = entry.runtime_data.data["dispositivos"]["light.cocina"]
+    assert (d["u"], d["v"]) == (0.125, 0.5)
+    assert entry.runtime_data.data["areas"]["cocina"]["marco_m"] == [0, -1, 8, 3]
+    # misma imagen otra vez: el marco guardado manda y no se mueve nada
+    await hass.services.async_call(DOMAIN, "subir_area", {
+        "area": "cocina", "imagen": b64(png(400, 200)), "marco_m": [0, -1, 8, 3], "marco_anterior_m": [0, 0, 4, 2]}, blocking=True)
+    d = entry.runtime_data.data["dispositivos"]["light.cocina"]
+    assert (d["u"], d["v"]) == (0.125, 0.5)
+
+
+async def test_subir_area_marco_invalido(hass):
+    await _montar(hass)
+    with pytest.raises(HomeAssistantError, match="ancho y fondo"):
+        await hass.services.async_call(DOMAIN, "subir_area", {"area": "cocina", "imagen": b64(png()), "marco_m": [4, 0, 0, 2]}, blocking=True)
+
+
+def test_marcar_pinta_otros_y_pie():
+    from custom_components.casa_plano.mapa import marcar
+    base = png(400, 200)
+    solo = Image.open(io.BytesIO(marcar(base, 0.5, 0.5, 90, "Luz", [], "")))
+    con = Image.open(io.BytesIO(marcar(base, 0.5, 0.5, 90, "Luz", [(0.1, 0.1)], "Luz · 1.2 m de alto")))
+    assert con.size == (400, 200)
+    assert solo.getpixel((40, 20)) != con.getpixel((40, 20))  # punto gris del otro dispositivo

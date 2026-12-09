@@ -38,6 +38,33 @@ def validar_area(area: Any) -> str:
     return area
 
 
+def validar_marco(marco: Any) -> list[float] | None:
+    """Marco de la imagen en metros [x0, z0, x1, z1] (opcional): sirve para recolocar al cambiarla."""
+    if marco is None:
+        return None
+    try:
+        x0, z0, x1, z1 = (float(c) for c in marco)
+    except (TypeError, ValueError) as err:
+        raise ValueError("el marco tiene que ser [x0, z0, x1, z1] en metros") from err
+    if x1 <= x0 or z1 <= z0:
+        raise ValueError("el marco tiene que tener ancho y fondo")
+    return [x0, z0, x1, z1]
+
+
+def reproyectar(dispositivos: list[dict[str, Any]], area: str, viejo: list[float], nuevo: list[float]) -> int:
+    """Pasa u y v de los dispositivos del área del marco viejo al nuevo (mismo sitio en metros)."""
+    n = 0
+    for d in dispositivos:
+        if d.get("area") != area:
+            continue
+        x = viejo[0] + d["u"] * (viejo[2] - viejo[0])
+        z = viejo[1] + d["v"] * (viejo[3] - viejo[1])
+        d["u"] = round(min(1.0, max(0.0, (x - nuevo[0]) / (nuevo[2] - nuevo[0]))), 4)
+        d["v"] = round(min(1.0, max(0.0, (z - nuevo[1]) / (nuevo[3] - nuevo[1]))), 4)
+        n += 1
+    return n
+
+
 def validar_posicion(u: Any, v: Any) -> tuple[float, float]:
     try:
         u, v = float(u), float(v)
@@ -89,20 +116,35 @@ class CasaPlanoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_set_updated_data(indexar(datos))
 
     async def async_subir_area(self, area: str, nombre: str | None, nivel: int, png: bytes,
-                               escala_m: float | None = None) -> None:
-        """Sube (o sustituye) la imagen de planta de un área. Las posiciones de sus dispositivos se conservan."""
+                               escala_m: float | None = None, marco_m: Any = None,
+                               marco_anterior_m: Any = None) -> int:
+        """Sube (o sustituye) la imagen de planta de un área.
+
+        Sin marcos, las posiciones (u, v) de sus dispositivos se conservan tal cual. Con marco_m
+        (y el guardado o marco_anterior_m de la imagen anterior), se recalculan para que cada
+        dispositivo siga en el mismo sitio en metros. Devuelve cuántos se han recolocado.
+        """
         validar_area(area)
+        nuevo, anterior = validar_marco(marco_m), validar_marco(marco_anterior_m)
         if not png.startswith(PNG_CABECERA):
             raise ValueError("la imagen tiene que ser PNG")
         ancho, alto = tamano_png(png)
         await self.hass.async_add_executor_job(self._escribir_imagen, area, png)
         datos = copy.deepcopy(self._datos)
+        previo = datos["areas"].get(area, {})
         meta = {"id": area, "nombre": nombre or area, "nivel": int(nivel), "imagen": f"{area}.png",
                 "ancho_px": ancho, "alto_px": alto}
         if escala_m:
             meta["escala_m"] = float(escala_m)
+        n = 0
+        if nuevo:
+            meta["marco_m"] = nuevo
+            viejo = previo.get("marco_m") or anterior
+            if viejo and viejo != nuevo:
+                n = reproyectar(datos["dispositivos"], area, viejo, nuevo)
         datos["areas"][area] = meta
         await self._guardar(datos)
+        return n
 
     async def async_subir_datos(self, areas: list[dict[str, Any]], dispositivos: list[dict[str, Any]]) -> None:
         """Sustituye áreas y dispositivos enteros (lo usa el hub al generar las imágenes)."""
@@ -120,6 +162,8 @@ class CasaPlanoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "imagen": f"{area}.png", "ancho_px": ancho, "alto_px": alto}
             if a.get("escala_m"):
                 meta["escala_m"] = float(a["escala_m"])
+            if marco := validar_marco(a.get("marco_m")):
+                meta["marco_m"] = marco
             datos["areas"][area] = meta
         for d in dispositivos:
             if not isinstance(d, dict) or not d.get("entity_id"):

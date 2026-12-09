@@ -6,6 +6,10 @@
 // horario desde arriba de la imagen (0 = arriba, 90 = derecha).
 //
 // Entidades que se ofrecen para colocar: las de HA que no tienen área y aún no están en el plano.
+//
+// Enlace directo: /casa-plano?dispositivo=<device_id> (lo usa la tarjeta de la página de cada
+// dispositivo) abre el panel con ese dispositivo: si ya está en el plano, seleccionado en su
+// área; si no, listo para colocarlo con un toque en el área que se llame como la suya en HA.
 
 const DOMINIOS = ["light", "switch", "camera", "media_player", "climate", "fan", "vacuum", "cover",
   "binary_sensor", "sensor", "lock", "remote"];
@@ -35,6 +39,11 @@ const ESTILO = `
   .lienzo { margin-top: 8px; }
   canvas { width: 100%; height: auto; display: block; border-radius: 12px; background: #0e1420; touch-action: none; }
   .aviso { color: var(--error-color, #db4437); }
+  [hidden] { display: none !important; }
+  .enlace select { width: 100%; }
+  .enlace label { min-width: 0; flex: 1 1 200px; }
+  @media (max-width: 800px) { .rejilla.con-enlace > .tarjeta:last-child { order: -1; } }
+  .enlace { border: 1px solid var(--primary-color, #03a9f4); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
 `;
 
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -51,7 +60,9 @@ class CasaPlanoPanel extends HTMLElement {
     this._imgs = {};       // área → HTMLImageElement
     this._arrastre = null;
     this._vista = null;    // para convertir puntero → imagen
+    this._enlace = null;   // {dispositivo, nombre, entidades: [{id, nombre}]} si se abrió desde un dispositivo
     this._construir();
+    window.addEventListener("location-changed", () => setTimeout(() => this._leerEnlace(), 0));
   }
 
   set hass(h) {
@@ -80,6 +91,13 @@ class CasaPlanoPanel extends HTMLElement {
           <ul id="lista"></ul>
         </div>
         <div class="tarjeta">
+          <div id="enlace" class="enlace" hidden>
+            <div id="enlaceTexto"></div>
+            <div class="fila">
+              <label id="enlaceEnt" hidden>Entidad<select id="enlaceSel"></select></label>
+              <button id="volver" type="button" style="flex:0 0 auto">← Volver al dispositivo</button>
+            </div>
+          </div>
           <div id="titulo" class="ayuda" style="font-size:14px;opacity:1">Elige un área…</div>
           <div class="lienzo"><canvas id="lienzo" width="900" height="600"></canvas></div>
           <p class="ayuda" id="estado"></p>
@@ -94,7 +112,14 @@ class CasaPlanoPanel extends HTMLElement {
         </div>
       </div>`;
     this._el = (id) => root.getElementById(id);
-    this._el("area").onchange = () => { this._area = this._el("area").value || null; this._sel = null; this._pendiente = null; this._pintarTodo(); };
+    this._el("area").onchange = () => {
+      this._area = this._el("area").value || null;
+      // desde un dispositivo, al cambiar de área se sigue colocando ese mismo dispositivo
+      const enlace = this._enlace && this._porEntidad(this._sel) && this._enlace.entidades.some((e) => e.id === this._sel) ? this._sel : null;
+      this._pendiente = enlace || (this._enlace ? this._pendiente : null);
+      this._sel = null;
+      this._pintarTodo();
+    };
     this._el("nueva").onclick = () => this._nuevaArea();
     this._el("subir").onclick = () => this._el("archivo").click();
     this._el("archivo").onchange = (ev) => this._subirImagen(ev.target.files[0]);
@@ -103,6 +128,12 @@ class CasaPlanoPanel extends HTMLElement {
     this._el("y").onchange = () => this._guardarCampo({ y: Number(this._el("y").value) });
     this._el("ori").onchange = () => { const v = this._el("ori").value; this._guardarCampo({ orientacion: v === "" ? null : Number(v) }); };
     this._el("quitar").onclick = () => this._quitar();
+    this._el("volver").onclick = () => {
+      const id = this._enlace?.dispositivo;
+      history.pushState(null, "", id ? `/config/devices/device/${encodeURIComponent(id)}` : "/config/devices/dashboard");
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    };
+    this._el("enlaceSel").onchange = () => { this._pendiente = this._el("enlaceSel").value; this._pintarTodo(); };
     const c = this._el("lienzo");
     c.onpointerdown = (ev) => this._pulsar(ev);
     c.onpointermove = (ev) => this._mover(ev);
@@ -120,7 +151,61 @@ class CasaPlanoPanel extends HTMLElement {
       return;
     }
     if (!this._area || !this._datos.areas.some((a) => a.id === this._area)) this._area = this._datos.areas[0]?.id ?? null;
+    if (!this._enlaceLeido) { this._enlaceLeido = true; this._leerEnlace(); }
     this._pintarTodo();
+  }
+
+  // ------------------------------------------------------------ enlace desde un dispositivo
+  _leerEnlace() {
+    if (!this._hass || !this._enlaceLeido || !location.pathname.startsWith("/casa-plano")) return;
+    const id = new URLSearchParams(location.search).get("dispositivo");
+    if (!id || id === this._enlace?.dispositivo) { if (!id) { this._enlace = null; this._pintarEnlace(); } return; }
+    const h = this._hass;
+    const dev = h.devices?.[id];
+    const prioridad = (e) => { const i = DOMINIOS.indexOf(e.split(".")[0]); return i < 0 ? 99 : i; };
+    const entidades = Object.values(h.entities || {})
+      .filter((e) => e.device_id === id && e.platform !== "casa_plano" && !e.hidden && h.states[e.entity_id])
+      .map((e) => ({ id: e.entity_id, nombre: h.states[e.entity_id].attributes?.friendly_name || e.entity_id, diag: !!e.entity_category }))
+      .sort((a, b) => a.diag - b.diag || prioridad(a.id) - prioridad(b.id) || a.nombre.localeCompare(b.nombre, "es"));
+    const nombre = dev?.name_by_user || dev?.name || entidades[0]?.nombre || id;
+    this._enlace = { dispositivo: id, nombre, entidades };
+    const colocado = this._datos.dispositivos.find((d) => entidades.some((e) => e.id === d.entity_id));
+    this._pendiente = null;
+    if (colocado) {
+      this._area = colocado.area;
+      this._sel = colocado.entity_id;
+      this._avisar(`«${nombre}» ya está en el plano: arrástralo para moverlo o cambia de área y toca donde está.`);
+    } else if (entidades.length) {
+      // área del plano con el mismo nombre que el área del dispositivo en HA, si la hay
+      const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+      const areaHA = norm(h.areas?.[dev?.area_id]?.name);
+      const igual = areaHA && this._datos.areas.find((a) => norm(a.nombre) === areaHA);
+      if (igual) this._area = igual.id;
+      this._sel = null;
+      this._pendiente = entidades[0].id;
+      this._avisar(`Elige el área si no es esta y toca en la imagen dónde está «${nombre}».`);
+    } else {
+      this._avisar(`«${nombre}» no tiene entidades que se puedan colocar.`, true);
+    }
+    this._pintarTodo();
+  }
+
+  _pintarEnlace() {
+    const e = this._enlace;
+    this._el("enlace").hidden = !e;
+    this.shadowRoot.querySelector(".rejilla").classList.toggle("con-enlace", !!e);
+    if (!e) return;
+    const colocado = this._datos.dispositivos.find((d) => e.entidades.some((x) => x.id === d.entity_id));
+    this._el("enlaceTexto").innerHTML = colocado
+      ? `📍 <b>${esc(e.nombre)}</b> · en ${esc(this._datos.areas.find((a) => a.id === colocado.area)?.nombre || colocado.area)}`
+      : `📍 Ubicando <b>${esc(e.nombre)}</b>`;
+    const sel = this._el("enlaceSel");
+    const varias = !colocado && e.entidades.length > 1;
+    this._el("enlaceEnt").hidden = !varias;
+    if (varias) {
+      sel.innerHTML = e.entidades.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)} (${esc(x.id)})</option>`).join("");
+      sel.value = this._pendiente || e.entidades[0].id;
+    }
   }
 
   async _llamar(servicio, datos) {
@@ -161,6 +246,7 @@ class CasaPlanoPanel extends HTMLElement {
       .filter((id) => DOMINIOS.includes(id.split(".")[0]) && !this._porEntidad(id))
       .filter((id) => {
         const ent = h.entities?.[id];
+        if (ent?.platform === "casa_plano" || ent?.entity_category) return false;
         const dev = ent?.device_id ? h.devices?.[ent.device_id] : null;
         return !(ent?.area_id || dev?.area_id);
       })
@@ -170,6 +256,7 @@ class CasaPlanoPanel extends HTMLElement {
 
   // ------------------------------------------------------------ pintado
   _pintarTodo() {
+    this._pintarEnlace();
     this._pintarAreas();
     this._pintarListas();
     this._dibujar();
@@ -255,20 +342,34 @@ class CasaPlanoPanel extends HTMLElement {
     ctx.clearRect(0, 0, W, H);
     if (img) ctx.drawImage(img, 0, 0, W, H);
     else { ctx.fillStyle = "#8a94a6"; ctx.font = "28px system-ui"; ctx.textAlign = "center"; ctx.fillText("Sube una imagen de planta para esta área", W / 2, H / 2); }
-    const r = Math.max(10, Math.round(W / 60));
-    for (const d of this._dispositivosArea()) {
-      const x = d.u * W, y = d.v * H, sel = d.entity_id === this._sel;
+    const r = Math.max(10, Math.round(Math.max(W, H) / 70));
+    // el seleccionado al final, para que quede encima
+    const lista = this._dispositivosArea().sort((a, b) => (a.entity_id === this._sel) - (b.entity_id === this._sel));
+    for (const d of lista) {
+      const x = d.u * W, y = d.v * H, sel = d.entity_id === this._sel, enc = d.entity_id === this._encima;
       if (d.orientacion != null) {
         const a = (d.orientacion * Math.PI) / 180, L = r * 3.5;
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * L, y - Math.cos(a) * L);
-        ctx.strokeStyle = "#f5c542"; ctx.lineWidth = Math.max(3, r / 3); ctx.stroke();
+        ctx.strokeStyle = sel ? "#dc1e1e" : "#c99a1c"; ctx.lineWidth = Math.max(3, r / 3); ctx.stroke();
       }
-      ctx.beginPath(); ctx.arc(x, y, sel ? r * 1.3 : r, 0, Math.PI * 2);
-      ctx.fillStyle = "#f5c542"; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, sel ? r * 1.3 : enc ? r * 1.15 : r, 0, Math.PI * 2);
+      ctx.fillStyle = sel ? "#dc1e1e" : "#f5c542"; ctx.fill();
       ctx.lineWidth = sel ? 4 : 2; ctx.strokeStyle = sel ? "#ffffff" : "#0b0f17"; ctx.stroke();
-      ctx.fillStyle = "#ffffff"; ctx.font = `${Math.max(14, Math.round(W / 60))}px system-ui`; ctx.textAlign = "left";
-      ctx.fillText(d.nombre || d.entity_id, x + r + 6, y + 5);
+      // nombre solo del seleccionado y del que está bajo el puntero (con todos se pisan)
+      if (sel || enc) this._etiqueta(ctx, d.nombre || d.entity_id, x, y, r, W, Math.max(16, Math.round(Math.max(W, H) / 55)));
     }
+  }
+
+  _etiqueta(ctx, texto, x, y, r, W, tam) {
+    ctx.font = `${tam}px system-ui, sans-serif`;
+    const w = ctx.measureText(texto).width, pad = tam * 0.35;
+    const izq = x + r * 1.6 + w + pad * 2 > W;
+    const tx = izq ? x - r * 1.6 - w - pad * 2 : x + r * 1.6;
+    ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.strokeStyle = "#dc1e1e"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(tx, y - tam * 0.75, w + pad * 2, tam * 1.5, tam * 0.3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#8a0000"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(texto, tx + pad, y);
+    ctx.textBaseline = "alphabetic";
   }
 
   // ------------------------------------------------------------ interacción
@@ -295,7 +396,10 @@ class CasaPlanoPanel extends HTMLElement {
       const id = this._pendiente;
       const nombre = this._hass.states[id]?.attributes?.friendly_name || id;
       this._pendiente = null;
-      const ok = await this._llamar("ubicar", { entity_id: id, area: this._area, u: p.u, v: p.v, y: 1.2, nombre });
+      const previo = this._porEntidad(id);
+      const ok = await this._llamar("ubicar", previo
+        ? { entity_id: id, area: this._area, u: p.u, v: p.v }
+        : { entity_id: id, area: this._area, u: p.u, v: p.v, y: 1.2, nombre });
       if (ok) { this._sel = id; this._avisar("Colocado. Arrástralo para afinar; altura y orientación abajo."); this._pintarTodo(); }
       return;
     }
@@ -308,7 +412,13 @@ class CasaPlanoPanel extends HTMLElement {
   }
 
   _mover(ev) {
-    if (!this._arrastre) return;
+    if (!this._arrastre) {
+      // sin arrastrar: resalta y nombra el dispositivo bajo el puntero
+      const p = this._punto(ev);
+      const id = this._cercano(p.u, p.v)?.entity_id ?? null;
+      if (id !== this._encima) { this._encima = id; this._dibujar(); }
+      return;
+    }
     const p = this._punto(ev);
     const d = this._porEntidad(this._arrastre.id);
     if (!d) return;

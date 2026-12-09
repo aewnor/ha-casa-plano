@@ -55,8 +55,9 @@ class MapaImagen(CoordinatorEntity[CasaPlanoCoordinator], ImageEntity):
         d = data.get("dispositivos", {}).get(self.origen)
         if not d:
             return ""
-        # cambia si se mueve este dispositivo o cambia el área donde está (nombre, tamaño de la imagen)
-        return hashlib.sha1(json.dumps([d, data["areas"].get(d.get("area"), {})], sort_keys=True,
+        # cambia si se mueve algo del área o cambia el área (imagen, nombre, tamaño)
+        vecinos = [(x["entity_id"], x["u"], x["v"]) for x in data.get("lista", []) if x.get("area") == d.get("area")]
+        return hashlib.sha1(json.dumps([d, vecinos, data["areas"].get(d.get("area"), {})], sort_keys=True,
                                        default=str).encode()).hexdigest()
 
     def _actualizar_huella(self) -> None:
@@ -80,7 +81,14 @@ class MapaImagen(CoordinatorEntity[CasaPlanoCoordinator], ImageEntity):
             d = (self.coordinator.data or {}).get("dispositivos", {}).get(self.origen)
             if not d:
                 return None
+            data = self.coordinator.data
             base = await self.coordinator.async_leer_imagen(d.get("area")) if d.get("area") else None
+            otros = [(x["u"], x["v"]) for x in data.get("lista", []) if x.get("area") == d.get("area") and x is not d]
+            pie = d.get("nombre") or self.origen
+            if d.get("y") is not None:
+                pie += f" · {d['y']:g} m de alto"
+            if d.get("orientacion") is not None:
+                pie += f" · orientación {d['orientacion']}°"
             self._png = await self.hass.async_add_executor_job(
-                marcar, base, d["u"], d["v"], d.get("orientacion"), d.get("nombre") or self.origen)
+                marcar, base, d["u"], d["v"], d.get("orientacion"), d.get("nombre") or self.origen, otros, pie)
         return self._png

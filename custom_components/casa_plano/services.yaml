@@ -37,6 +37,16 @@ subir_area:
           max: 1
           step: 0.001
           mode: box
+    marco_m:
+      name: Marco en metros
+      description: Opcional. [x0, z0, x1, z1] que cubre la imagen; si cambia, HA recoloca los dispositivos del área para que no se muevan.
+      selector:
+        object:
+    marco_anterior_m:
+      name: Marco anterior en metros
+      description: Opcional. Marco de la imagen que se sustituye, si HA no lo tiene guardado.
+      selector:
+        object:
 subir_datos:
   name: Subir plano completo
   description: Sustituye todas las áreas y dispositivos (lo usa el hub al generar las imágenes).
