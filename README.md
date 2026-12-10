@@ -1,5 +1,21 @@
 # Casa plano (integración de Home Assistant)
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
+[![Donar con PayPal](https://img.shields.io/badge/Donar-PayPal-blue.svg)](https://www.paypal.me/sergi.gavilan)
+
+## Instalación
+
+- **HACS:** HACS → ⋮ → Repositorios personalizados → `https://github.com/aewnor/ha-casa-plano` (tipo *Integración*) → Descargar → reiniciar HA → Ajustes → Dispositivos y servicios → Añadir integración → *Casa plano*.
+- **Manual:** copia `custom_components/casa_plano` a `/config/custom_components/` y reinicia.
+
+Requiere Home Assistant 2026.3 o posterior (subentradas de configuración).
+
+## Apoyo
+
+Si te resulta útil, puedes invitarme a un café: [paypal.me/sergi.gavilan](https://www.paypal.me/sergi.gavilan). ¡Gracias!
+
+---
+
 El plano de la casa vive en HA. Cada **área** (una habitación o un grupo de piezas) tiene una
 **imagen de planta** (PNG), y cada **dispositivo** tiene una posición sobre esa imagen. No hace
 falta el hub: una instalación pública sube su imagen y coloca los dispositivos desde aquí.

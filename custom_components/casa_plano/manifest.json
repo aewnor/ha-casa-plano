@@ -9,7 +9,8 @@
     "http",
     "websocket_api"
   ],
-  "documentation": "http://192.168.50.137:8090/casa-plano.html",
+  "documentation": "https://github.com/aewnor/ha-casa-plano",
+  "issue_tracker": "https://github.com/aewnor/ha-casa-plano/issues",
   "integration_type": "service",
   "iot_class": "calculated",
   "requirements": [],
