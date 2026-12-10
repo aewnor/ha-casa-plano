@@ -1,6 +1,10 @@
 {
   "domain": "casa_plano",
   "name": "Casa plano",
+  "after_dependencies": [
+    "frontend",
+    "panel_custom"
+  ],
   "codeowners": [
     "@aewnor"
   ],
@@ -10,13 +14,9 @@
     "websocket_api"
   ],
   "documentation": "https://github.com/aewnor/ha-casa-plano",
-  "issue_tracker": "https://github.com/aewnor/ha-casa-plano/issues",
   "integration_type": "service",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/aewnor/ha-casa-plano/issues",
   "requirements": [],
-  "version": "0.3.2",
-  "after_dependencies": [
-    "frontend",
-    "panel_custom"
-  ]
+  "version": "0.3.2"
 }
