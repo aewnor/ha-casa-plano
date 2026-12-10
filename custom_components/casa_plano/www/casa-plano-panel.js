@@ -46,6 +46,9 @@ const ESTILO = `
   .enlace { border: 1px solid var(--primary-color, #03a9f4); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
 `;
 
+// Idioma de la interfaz: español si HA está en español, inglés en cualquier otro caso.
+const t = (es, en) => ((document.querySelector("home-assistant")?.hass?.language || navigator.language || "en").startsWith("es") ? es : en);
+
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 class CasaPlanoPanel extends HTMLElement {
@@ -78,36 +81,36 @@ class CasaPlanoPanel extends HTMLElement {
       <style>${ESTILO}</style>
       <div class="rejilla">
         <div class="tarjeta">
-          <h2>Áreas</h2>
-          <select id="area" aria-label="Área"></select>
+          <h2>${t("Áreas","Areas")}</h2>
+          <select id="area" aria-label="${t("Área","Area")}"></select>
           <div class="fila">
-            <button id="nueva" type="button">Nueva área…</button>
-            <button id="subir" class="pri" type="button">Subir imagen…</button>
+            <button id="nueva" type="button">${t("Nueva área…","New area…")}</button>
+            <button id="subir" class="pri" type="button">${t("Subir imagen…","Upload image…")}</button>
             <input id="archivo" type="file" accept="image/png" hidden>
           </div>
           <p class="ayuda" id="avisoArea"></p>
-          <h2 style="margin-top:12px">Dispositivos</h2>
-          <input id="buscar" type="search" placeholder="Buscar…" autocomplete="off" style="width:100%">
+          <h2 style="margin-top:12px">${t("Dispositivos","Devices")}</h2>
+          <input id="buscar" type="search" placeholder="${t("Buscar…","Search…")}" autocomplete="off" style="width:100%">
           <ul id="lista"></ul>
         </div>
         <div class="tarjeta">
           <div id="enlace" class="enlace" hidden>
             <div id="enlaceTexto"></div>
             <div class="fila">
-              <label id="enlaceEnt" hidden>Entidad<select id="enlaceSel"></select></label>
-              <button id="volver" type="button" style="flex:0 0 auto">← Volver al dispositivo</button>
+              <label id="enlaceEnt" hidden>${t("Entidad","Entity")}<select id="enlaceSel"></select></label>
+              <button id="volver" type="button" style="flex:0 0 auto">${t("← Volver al dispositivo","← Back to device")}</button>
             </div>
           </div>
-          <div id="titulo" class="ayuda" style="font-size:14px;opacity:1">Elige un área…</div>
+          <div id="titulo" class="ayuda" style="font-size:14px;opacity:1">${t("Elige un área…","Pick an area…")}</div>
           <div class="lienzo"><canvas id="lienzo" width="900" height="600"></canvas></div>
           <p class="ayuda" id="estado"></p>
           <div id="ficha" hidden>
             <div class="fila">
-              <label>Nombre<input id="nombre" type="text" maxlength="60"></label>
-              <label>Altura (m)<input id="y" type="number" step="0.05" min="0" max="10"></label>
-              <label>Orientación (°)<input id="ori" type="number" step="5" min="0" max="359" placeholder="sin orientación"></label>
+              <label>${t("Nombre","Name")}<input id="nombre" type="text" maxlength="60"></label>
+              <label>${t("Altura (m)","Height (m)")}<input id="y" type="number" step="0.05" min="0" max="10"></label>
+              <label>${t("Orientación (°)","Orientation (°)")}<input id="ori" type="number" step="5" min="0" max="359" placeholder="${t("sin orientación","none")}"></label>
             </div>
-            <div class="fila"><button id="quitar" type="button">Quitar del plano</button></div>
+            <div class="fila"><button id="quitar" type="button">${t("Quitar del plano","Remove from plan")}</button></div>
           </div>
         </div>
       </div>`;
@@ -174,7 +177,7 @@ class CasaPlanoPanel extends HTMLElement {
     if (colocado) {
       this._area = colocado.area;
       this._sel = colocado.entity_id;
-      this._avisar(`«${nombre}» ya está en el plano: arrástralo para moverlo o cambia de área y toca donde está.`);
+      this._avisar(t(`«${nombre}» ya está en el plano: arrástralo para moverlo o cambia de área y toca donde está.`, `"${nombre}" is already on the plan: drag it to move it, or switch area and tap where it is.`));
     } else if (entidades.length) {
       // área del plano con el mismo nombre que el área del dispositivo en HA, si la hay
       const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
@@ -183,9 +186,9 @@ class CasaPlanoPanel extends HTMLElement {
       if (igual) this._area = igual.id;
       this._sel = null;
       this._pendiente = entidades[0].id;
-      this._avisar(`Elige el área si no es esta y toca en la imagen dónde está «${nombre}».`);
+      this._avisar(t(`Elige el área si no es esta y toca en la imagen dónde está «${nombre}».`, `Pick the area if it is not this one and tap the image where "${nombre}" is.`));
     } else {
-      this._avisar(`«${nombre}» no tiene entidades que se puedan colocar.`, true);
+      this._avisar(t(`«${nombre}» no tiene entidades que se puedan colocar.`, `"${nombre}" has no entities that can be placed.`), true);
     }
     this._pintarTodo();
   }
@@ -197,8 +200,8 @@ class CasaPlanoPanel extends HTMLElement {
     if (!e) return;
     const colocado = this._datos.dispositivos.find((d) => e.entidades.some((x) => x.id === d.entity_id));
     this._el("enlaceTexto").innerHTML = colocado
-      ? `📍 <b>${esc(e.nombre)}</b> · en ${esc(this._datos.areas.find((a) => a.id === colocado.area)?.nombre || colocado.area)}`
-      : `📍 Ubicando <b>${esc(e.nombre)}</b>`;
+      ? `📍 <b>${esc(e.nombre)}</b> · ${t("en", "in")} ${esc(this._datos.areas.find((a) => a.id === colocado.area)?.nombre || colocado.area)}`
+      : `📍 ${t("Ubicando", "Placing")} <b>${esc(e.nombre)}</b>`;
     const sel = this._el("enlaceSel");
     const varias = !colocado && e.entidades.length > 1;
     this._el("enlaceEnt").hidden = !varias;
@@ -269,13 +272,13 @@ class CasaPlanoPanel extends HTMLElement {
     for (const a of this._datos.areas) {
       const o = document.createElement("option");
       o.value = a.id;
-      o.textContent = a.nombre + (a.nivel ? ` (planta ${a.nivel})` : "");
+      o.textContent = a.nombre + (a.nivel ? t(` (planta ${a.nivel})`, ` (floor ${a.nivel})`) : "");
       sel.appendChild(o);
     }
-    if (!this._datos.areas.length) sel.innerHTML = '<option value="">Sin áreas todavía</option>';
+    if (!this._datos.areas.length) sel.innerHTML = `<option value="">${t("Sin áreas todavía", "No areas yet")}</option>`;
     sel.value = this._area || "";
     const sinImagen = this._area && !this._datos.areas.find((a) => a.id === this._area)?.imagen;
-    this._el("avisoArea").textContent = sinImagen ? "Esta área todavía no tiene imagen." : "";
+    this._el("avisoArea").textContent = sinImagen ? t("Esta área todavía no tiene imagen.", "This area has no image yet.") : "";
     this._el("subir").disabled = !this._area && !this._datos.areas.length;
   }
 
@@ -298,7 +301,7 @@ class CasaPlanoPanel extends HTMLElement {
     if (ubicados.length) {
       const g = document.createElement("div");
       g.className = "grupo";
-      g.textContent = `En esta área (${ubicados.length})`;
+      g.textContent = t(`En esta área (${ubicados.length})`, `In this area (${ubicados.length})`);
       ul.appendChild(g);
     }
     for (const d of ubicados) {
@@ -308,14 +311,14 @@ class CasaPlanoPanel extends HTMLElement {
     if (pendientes.length) {
       const g = document.createElement("div");
       g.className = "grupo";
-      g.textContent = `Sin área en HA (${pendientes.length})`;
+      g.textContent = t(`Sin área en HA (${pendientes.length})`, `No area in HA (${pendientes.length})`);
       ul.appendChild(g);
     }
     for (const p of pendientes) {
       item(p.nombre, p.id, p.id === this._pendiente ? "sel" : "", () => {
-        if (!this._area) return this._avisar("Crea o elige un área primero.", true);
+        if (!this._area) return this._avisar(t("Crea o elige un área primero.", "Create or pick an area first."), true);
         this._pendiente = p.id; this._sel = null;
-        this._avisar(`Toca en la imagen dónde está «${p.nombre}». Esc cancela.`);
+        this._avisar(t(`Toca en la imagen dónde está «${p.nombre}». Esc cancela.`, `Tap the image where "${p.nombre}" is. Esc cancels.`));
         this._pintarTodo();
       });
     }
@@ -333,7 +336,7 @@ class CasaPlanoPanel extends HTMLElement {
   async _dibujar() {
     const c = this._el("lienzo"), ctx = c.getContext("2d");
     const area = this._datos.areas.find((a) => a.id === this._area);
-    this._el("titulo").textContent = area ? `${area.nombre}${this._pendiente ? " · toca dónde está la entidad" : ""}` : "Elige un área…";
+    this._el("titulo").textContent = area ? `${area.nombre}${this._pendiente ? t(" · toca dónde está la entidad", " · tap where the entity is") : ""}` : t("Elige un área…", "Pick an area…");
     const img = area ? await this._cargarImagen(area.id) : null;
     if (area !== this._datos.areas.find((a) => a.id === this._area)) return; // cambió mientras se cargaba
     const W = img ? img.naturalWidth : 900, H = img ? img.naturalHeight : 600;
@@ -341,7 +344,7 @@ class CasaPlanoPanel extends HTMLElement {
     this._vista = { W, H };
     ctx.clearRect(0, 0, W, H);
     if (img) ctx.drawImage(img, 0, 0, W, H);
-    else { ctx.fillStyle = "#8a94a6"; ctx.font = "28px system-ui"; ctx.textAlign = "center"; ctx.fillText("Sube una imagen de planta para esta área", W / 2, H / 2); }
+    else { ctx.fillStyle = "#8a94a6"; ctx.font = "28px system-ui"; ctx.textAlign = "center"; ctx.fillText(t("Sube una imagen de planta para esta área", "Upload a floor plan image for this area"), W / 2, H / 2); }
     const r = Math.max(10, Math.round(Math.max(W, H) / 70));
     // el seleccionado al final, para que quede encima
     const lista = this._dispositivosArea().sort((a, b) => (a.entity_id === this._sel) - (b.entity_id === this._sel));
@@ -400,7 +403,7 @@ class CasaPlanoPanel extends HTMLElement {
       const ok = await this._llamar("ubicar", previo
         ? { entity_id: id, area: this._area, u: p.u, v: p.v }
         : { entity_id: id, area: this._area, u: p.u, v: p.v, y: 1.2, nombre });
-      if (ok) { this._sel = id; this._avisar("Colocado. Arrástralo para afinar; altura y orientación abajo."); this._pintarTodo(); }
+      if (ok) { this._sel = id; this._avisar(t("Colocado. Arrástralo para afinar; altura y orientación abajo.", "Placed. Drag to fine-tune; height and orientation below.")); this._pintarTodo(); }
       return;
     }
     const d = this._cercano(p.u, p.v);
@@ -449,18 +452,18 @@ class CasaPlanoPanel extends HTMLElement {
   async _quitar() {
     const d = this._porEntidad(this._sel);
     if (!d) return;
-    if (!window.confirm(`¿Quitar «${d.nombre || d.entity_id}» del plano?`)) return;
+    if (!window.confirm(t(`¿Quitar «${d.nombre || d.entity_id}» del plano?`, `Remove "${d.nombre || d.entity_id}" from the plan?`))) return;
     if (await this._llamar("ubicar", { entity_id: d.entity_id, area: d.area, u: d.u, v: d.v, quitar: true })) this._sel = null;
     this._pintarTodo();
   }
 
   async _nuevaArea() {
-    const id = (window.prompt("Identificador del área (minúsculas, números y _; por ejemplo sala2):") || "").trim();
+    const id = (window.prompt(t("Identificador del área (minúsculas, números y _; por ejemplo sala2):", "Area identifier (lowercase letters, digits and _; e.g. room2):")) || "").trim();
     if (!id) return;
-    if (!RE_AREA.test(id)) return this._avisar("El identificador solo admite minúsculas, números y _.", true);
-    const nombre = (window.prompt("Nombre que se verá en el panel:", id) || id).trim();
+    if (!RE_AREA.test(id)) return this._avisar(t("El identificador solo admite minúsculas, números y _.", "The identifier only allows lowercase letters, digits and _."), true);
+    const nombre = (window.prompt(t("Nombre que se verá en el panel:", "Name shown in the panel:"), id) || id).trim();
     this._area = id;
-    this._avisar(`Área «${nombre}» creada al subir su imagen.`);
+    this._avisar(t(`Área «${nombre}» creada al subir su imagen.`, `Area "${nombre}" will be created when its image is uploaded.`));
     this._pendienteArea = { id, nombre };
     this._el("archivo").click();
   }
@@ -468,12 +471,12 @@ class CasaPlanoPanel extends HTMLElement {
   async _subirImagen(archivo) {
     this._el("archivo").value = "";
     if (!archivo) return;
-    if (archivo.type !== "image/png") return this._avisar("La imagen tiene que ser PNG.", true);
-    if (archivo.size > TAMANO_MAX) return this._avisar("La imagen pasa de 8 MB.", true);
+    if (archivo.type !== "image/png") return this._avisar(t("La imagen tiene que ser PNG.", "The image must be a PNG."), true);
+    if (archivo.size > TAMANO_MAX) return this._avisar(t("La imagen pasa de 8 MB.", "The image is larger than 8 MB."), true);
     const nueva = this._pendienteArea;
     this._pendienteArea = null;
     const area = nueva?.id || this._area;
-    if (!area) return this._avisar("Crea o elige un área primero.", true);
+    if (!area) return this._avisar(t("Crea o elige un área primero.", "Create or pick an area first."), true);
     const base64 = await new Promise((resolve, reject) => {
       const lector = new FileReader();
       lector.onload = () => resolve(String(lector.result).split(",")[1]);
@@ -487,7 +490,7 @@ class CasaPlanoPanel extends HTMLElement {
     if (ok) {
       delete this._imgs[area];
       this._area = area;
-      this._avisar("Imagen subida.");
+      this._avisar(t("Imagen subida.", "Image uploaded."));
       this._pintarTodo();
     }
   }

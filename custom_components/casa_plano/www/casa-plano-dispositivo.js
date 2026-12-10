@@ -9,6 +9,8 @@
 const RUTA = /^\/config\/devices\/device\/([^/?#]+)/;
 const ID = "casa-plano-tarjeta";
 
+const t = (es, en) => ((document.querySelector("home-assistant")?.hass?.language || navigator.language || "en").startsWith("es") ? es : en);
+
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Busca un elemento atravesando shadow roots (la página del dispositivo está a varios niveles).
@@ -75,10 +77,10 @@ async function pintar(forzar = false) {
     ficha.insertAdjacentElement("afterend", tarjeta);
   }
   const texto = colocado
-    ? `En el plano: <b>${esc(area?.nombre || colocado.area)}</b>${colocado.y != null ? ` · ${Number(colocado.y).toFixed(2)} m de alto` : ""}`
-    : "Este dispositivo todavía no está en el plano de la casa.";
+    ? `${t("En el plano", "On the plan")}: <b>${esc(area?.nombre || colocado.area)}</b>${colocado.y != null ? ` · ${Number(colocado.y).toFixed(2)} m ${t("de alto", "high")}` : ""}`
+    : t("Este dispositivo todavía no está en el plano de la casa.", "This device is not on the floor plan yet.");
   const boton = hass.user?.is_admin
-    ? `<button type="button" style="font:inherit;padding:8px 14px;border-radius:18px;border:none;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color,#fff)">${colocado ? "Cambiar ubicación" : "Ubicar en el plano"}</button>`
+    ? `<button type="button" style="font:inherit;padding:8px 14px;border-radius:18px;border:none;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color,#fff)">${colocado ? t("Cambiar ubicación", "Change location") : t("Ubicar en el plano", "Place on the floor plan")}</button>`
     : "";
   const huella = texto + boton;
   if (tarjeta.dataset.huella === huella) return;

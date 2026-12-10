@@ -1,60 +1,93 @@
-# Casa plano (integración de Home Assistant)
+# Casa plano — place your Home Assistant devices on your floor plan
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
-[![Donar con PayPal](https://img.shields.io/badge/Donar-PayPal-blue.svg)](https://www.paypal.me/sergi.gavilan)
+[![Validate](https://github.com/aewnor/ha-casa-plano/actions/workflows/validate.yml/badge.svg)](https://github.com/aewnor/ha-casa-plano/actions/workflows/validate.yml)
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-blue.svg)](https://www.paypal.me/sergi.gavilan)
 
-## Instalación
+Upload an image of your floor plan, tap where each device is, and Home Assistant remembers it. No
+external hub or cloud needed: everything is stored in HA.
 
-- **HACS:** HACS → ⋮ → Repositorios personalizados → `https://github.com/aewnor/ha-casa-plano` (tipo *Integración*) → Descargar → reiniciar HA → Ajustes → Dispositivos y servicios → Añadir integración → *Casa plano*.
-- **Manual:** copia `custom_components/casa_plano` a `/config/custom_components/` y reinicia.
+![The Casa plano panel](docs/panel.png)
 
-Requiere Home Assistant 2026.3 o posterior (subentradas de configuración).
+Every device also gets a picture of its area with a marker on it, ready for dashboards and notifications:
 
-## Apoyo
+![Map image entity](docs/map-entity.png)
 
-Si te resulta útil, puedes invitarme a un café: [paypal.me/sergi.gavilan](https://www.paypal.me/sergi.gavilan). ¡Gracias!
+## Features
 
----
+- **Panel** (admins only, in the sidebar): pick an area, upload its PNG, tap the image to place an
+  entity or drag it, then set name, height and orientation.
+- **Device page card**: the page of every device (Settings → Devices) gets a *Place on the floor plan* /
+  *Change location* button that opens the panel with that device ready to place.
+- **Per-device entities**: `sensor.<object>_ubicacion_plano` (area, u, v, height, orientation) and
+  `image.<object>_mapa_plano` (the area image with the device marked).
+- **Services** to automate everything: `casa_plano.subir_area`, `casa_plano.subir_datos`, `casa_plano.ubicar`.
+- English and Spanish interface (follows your HA language).
 
-El plano de la casa vive en HA. Cada **área** (una habitación o un grupo de piezas) tiene una
-**imagen de planta** (PNG), y cada **dispositivo** tiene una posición sobre esa imagen. No hace
-falta el hub: una instalación pública sube su imagen y coloca los dispositivos desde aquí.
+## Installation
 
-- Posición: `u` y `v` entre 0 y 1 (porcentaje de la imagen; `u` de izquierda a derecha, `v` de arriba
-  abajo). Altura en metros. Orientación en grados en sentido horario desde arriba de la imagen
-  (0 = arriba, 90 = derecha).
-- Panel «Casa plano» en la barra lateral (solo administradores): elige el área, sube su imagen, toca la
-  imagen para colocar una entidad o arrástrala, y ajusta nombre, altura y orientación.
-- Desde el propio dispositivo: la página de cada dispositivo de HA (Ajustes → Dispositivos) lleva
-  una tarjeta «Casa plano» con dónde está y un botón «Ubicar en el plano» / «Cambiar ubicación».
-  Abre el panel con `/casa-plano?dispositivo=<device_id>`: si ya está colocado, sale seleccionado en
-  su área; si no, queda listo para colocarlo con un toque en el área que se llame como la suya en HA.
-  HA no deja que una integración añada cosas a la página de un dispositivo ajeno, así que la tarjeta
-  la pone `www/casa-plano-dispositivo.js`, cargado en todo el frontend (`add_extra_js_url`). Si una
-  versión futura de HA cambia esa página y no encuentra dónde ponerla, simplemente no aparece.
-- Servicios:
-  - `casa_plano.subir_area`: sube o sustituye la imagen de un área (`area`, `imagen` en base64,
-    `nombre`, `nivel`). Sin marco, las posiciones (u, v) se conservan tal cual. Con `marco_m`
-    (`[x0, z0, x1, z1]` en metros de lo que cubre la imagen) HA recalcula u y v de los dispositivos
-    del área para que sigan en el mismo sitio si la imagen nueva abarca más o menos; el marco viejo
-    es el guardado o, si no lo hay, `marco_anterior_m`.
-  - `casa_plano.subir_datos`: sustituye todas las áreas y dispositivos (lo usa el hub, ver
-    `pi-games-hub/scripts/casa-plano-ha.py`).
-  - `casa_plano.ubicar`: crea, mueve o quita (`quitar: true`) un dispositivo.
-- Por dispositivo: `sensor.<objeto>_ubicacion_plano` (área, u, v, altura, orientación) e
-  `image.<objeto>_mapa_plano` (la imagen del área con el punto marcado).
-- Almacenamiento: `.storage/casa_plano.datos` (áreas y dispositivos) y `/config/casa_plano/<área>.png`.
+**HACS (custom repository)**
 
-Cada dispositivo colocado tiene una subentrada «ubicación» (Battery Notes): se crean solas al arrancar
-o al recargar tras un alta. La subentrada permite cambiar área, posición y datos con un formulario.
+1. HACS → ⋮ → *Custom repositories* → add `https://github.com/aewnor/ha-casa-plano`, type *Integration*.
+2. Download *Casa plano*, restart Home Assistant.
+3. Settings → Devices & services → *Add integration* → **Casa plano**.
 
-Instalación: copiar `custom_components/casa_plano` a `/config/custom_components/` y reiniciar HA.
+**Manual**: copy `custom_components/casa_plano` to `/config/custom_components/` and restart.
 
-Pruebas (Python 3.13, HA 2026.2.x):
+Requires Home Assistant 2026.3 or newer.
 
-    python3 -m venv .venv && .venv/bin/pip install pytest-homeassistant-custom-component
-    .venv/bin/python -m pytest -q tests
+## Quick start
 
-`conftest.py` añade este `custom_components` a la ruta del paquete porque el plugin de pruebas trae el suyo.
+1. Open **Casa plano** in the sidebar and press *New area…* (identifier such as `living_room`).
+2. *Upload image…* and pick a PNG of your floor plan. There is a sample in
+   [`examples/living_room.png`](examples/living_room.png) (generated by `examples/make_example_plan.py`).
+3. Pick a device in the list (devices with no area in HA appear under *No area in HA*), then tap the
+   image where it is. Drag it to fine-tune.
+4. Set height (m) and orientation (degrees clockwise from the top of the image: 0 = up, 90 = right).
 
-`DejaVuSans.ttf`: fuente DejaVu (licencia libre de Bitstream Vera/DejaVu), para dibujar la ñ y los acentos.
+From a device page you can also use the *Place on the floor plan* button; the panel opens at
+`/casa-plano?dispositivo=<device_id>`.
+
+## How positions are stored
+
+- Position is `u`, `v` between 0 and 1 (fraction of the image: `u` left→right, `v` top→bottom), plus
+  height in metres and orientation in degrees. Percentages mean you can replace the image with a
+  higher-resolution one and nothing moves.
+- Data lives in `.storage/casa_plano.datos`; images in `/config/casa_plano/<area>.png`.
+- Every placed device has a *location* sub-entry in the integration (like Battery Notes) so it shows
+  under Settings → Devices & services → Casa plano.
+
+## Services
+
+| Service | What it does |
+| --- | --- |
+| `casa_plano.subir_area` | Upload or replace the image of an area (`area`, base64 `imagen`, `nombre`, `nivel`). Positions are kept as they are. With `marco_m` (`[x0, z0, x1, z1]` in metres covered by the image) device positions are recalculated so they stay in the same physical place when the new image covers more or less. |
+| `casa_plano.subir_datos` | Replace all areas and devices at once (handy to import a plan generated elsewhere). |
+| `casa_plano.ubicar` | Create, move or remove (`quitar: true`) a device. Example below. |
+
+```yaml
+service: casa_plano.ubicar
+data:
+  entity_id: light.ceiling
+  area: living_room
+  u: 0.31
+  v: 0.55
+  y: 2.5          # height in metres
+  orientacion: 90 # optional
+```
+
+## Development
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install pytest-homeassistant-custom-component
+.venv/bin/python -m pytest -q tests
+```
+
+`conftest.py` adds this `custom_components` to the package path because the test plugin ships its own.
+`DejaVuSans.ttf` (free Bitstream Vera/DejaVu licence) is used to draw labels with accents.
+
+## Support
+
+If this is useful to you, you can buy me a coffee: [paypal.me/sergi.gavilan](https://www.paypal.me/sergi.gavilan). Thank you!
+
+Licence: [MIT](LICENSE).

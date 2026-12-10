@@ -45,7 +45,7 @@ def marcar(base: bytes | None, u: float, v: float, orientacion: float | None, et
         im = Image.open(io.BytesIO(base)).convert("RGB")
     else:
         im = Image.new("RGB", (900, 600), (250, 250, 247))
-        ImageDraw.Draw(im).text((450, 300), "Sin imagen de plano", fill=(90, 90, 90), font=_fuente(28), anchor="mm")
+        ImageDraw.Draw(im).text((450, 300), "No floor plan image", fill=(90, 90, 90), font=_fuente(28), anchor="mm")
     ancho, alto = im.size
     dr = ImageDraw.Draw(im, "RGBA")
     lado = max(ancho, alto)

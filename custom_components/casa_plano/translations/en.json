@@ -3,46 +3,46 @@
     "step": {
       "user": {
         "title": "Casa plano",
-        "description": "Se crea sin más datos. Las imágenes de planta se suben con el servicio casa_plano.subir_area o desde el panel «Casa plano»."
+        "description": "Created with no further data. Upload floor plan images with the casa_plano.subir_area service or from the \"Casa plano\" panel."
       }
     },
     "abort": {
-      "already_configured": "Casa plano ya está configurado."
+      "already_configured": "Casa plano is already configured."
     }
   },
   "config_subentries": {
     "ubicacion": {
       "initiate_flow": {
-        "user": "Añadir ubicación",
-        "reconfigure": "Cambiar ubicación"
+        "user": "Add location",
+        "reconfigure": "Change location"
       },
-      "entry_type": "Ubicación en el plano",
+      "entry_type": "Location on the plan",
       "step": {
         "user": {
-          "title": "Ubicar en el plano",
-          "description": "Elige el dispositivo que se dibujará en el plano.",
+          "title": "Place on the plan",
+          "description": "Pick the device to draw on the plan.",
           "data": {
-            "device_id": "Dispositivo"
+            "device_id": "Device"
           }
         }
       },
       "error": {
-        "sin_entidades": "Ese dispositivo no tiene entidades que se puedan colocar."
+        "sin_entidades": "That device has no entities that can be placed."
       },
       "abort": {
-        "abrir_panel": "Para colocarlo, toca sobre la imagen del área en el panel: [Abrir Casa plano]({enlace})"
+        "abrir_panel": "To place it, tap the area image in the panel: [Open Casa plano]({enlace})"
       }
     }
   },
   "entity": {
     "sensor": {
       "ubicacion": {
-        "name": "Ubicación en plano"
+        "name": "Plan location"
       }
     },
     "image": {
       "mapa": {
-        "name": "Mapa en plano"
+        "name": "Plan map"
       }
     }
   }

@@ -1,20 +1,20 @@
 subir_area:
-  name: Subir imagen de un área
-  description: Sube (o sustituye) la imagen de planta de un área. Las posiciones de sus dispositivos se conservan.
+  name: Upload area image
+  description: Uploads (or replaces) the floor plan image of an area. Device positions are kept.
   fields:
     area:
-      name: Área
-      description: Identificador del área (minúsculas, números y _), por ejemplo sala2.
+      name: Area
+      description: Area identifier (lowercase letters, digits and _), for example room2.
       required: true
       selector:
         text:
     nombre:
-      name: Nombre
+      name: Name
       selector:
         text:
     nivel:
-      name: Planta
-      description: 0 = planta baja, 1 = primer piso, -1 = sótano.
+      name: Floor
+      description: 0 = ground floor, 1 = first floor, -1 = basement.
       selector:
         number:
           min: -5
@@ -22,15 +22,15 @@ subir_area:
           step: 1
           mode: box
     imagen:
-      name: Imagen (base64)
-      description: PNG de la planta, codificado en base64.
+      name: Image (base64)
+      description: Floor plan PNG, base64-encoded.
       required: true
       selector:
         text:
           multiline: true
     escala_m:
-      name: Metros por píxel
-      description: Opcional. Solo para mostrar medidas.
+      name: Metres per pixel
+      description: Optional. Only used to show measurements.
       selector:
         number:
           min: 0.001
@@ -38,47 +38,47 @@ subir_area:
           step: 0.001
           mode: box
     marco_m:
-      name: Marco en metros
-      description: Opcional. [x0, z0, x1, z1] que cubre la imagen; si cambia, HA recoloca los dispositivos del área para que no se muevan.
+      name: Frame in metres
+      description: Optional. [x0, z0, x1, z1] covered by the image; if it changes, the devices of the area are repositioned so they stay in place.
       selector:
         object:
     marco_anterior_m:
-      name: Marco anterior en metros
-      description: Opcional. Marco de la imagen que se sustituye, si HA no lo tiene guardado.
+      name: Previous frame in metres
+      description: Optional. Frame of the image being replaced, if it is not stored yet.
       selector:
         object:
 subir_datos:
-  name: Subir plano completo
-  description: Sustituye todas las áreas y dispositivos (lo usa el hub al generar las imágenes).
+  name: Upload full plan
+  description: Replaces all areas and devices at once (useful to import a plan generated elsewhere).
   fields:
     areas:
-      name: Áreas
-      description: Lista de {id, nombre, nivel, imagen (PNG en base64, opcional), escala_m}.
+      name: Areas
+      description: List of {id, nombre, nivel, imagen (base64 PNG, optional), escala_m}.
       required: true
       selector:
         object:
     dispositivos:
-      name: Dispositivos
-      description: Lista de {entity_id, area, u, v, y, orientacion, nombre, icono, modelo, tipo}. u y v van de 0 a 1.
+      name: Devices
+      description: List of {entity_id, area, u, v, y, orientacion, nombre, icono, modelo, tipo}. u and v range from 0 to 1.
       required: true
       selector:
         object:
 ubicar:
-  name: Ubicar dispositivo
-  description: Crea, mueve o quita un dispositivo sobre la imagen de su área.
+  name: Place device
+  description: Creates, moves or removes a device on its area image.
   fields:
     entity_id:
-      name: Entidad
+      name: Entity
       required: true
       selector:
         entity:
     area:
-      name: Área
+      name: Area
       required: true
       selector:
         text:
     u:
-      name: Horizontal (0 a 1)
+      name: Horizontal (0 to 1)
       required: true
       selector:
         number:
@@ -87,7 +87,7 @@ ubicar:
           step: 0.001
           mode: box
     v:
-      name: Vertical (0 a 1)
+      name: Vertical (0 to 1)
       required: true
       selector:
         number:
@@ -96,7 +96,7 @@ ubicar:
           step: 0.001
           mode: box
     y:
-      name: Altura
+      name: Height
       selector:
         number:
           min: 0
@@ -105,8 +105,8 @@ ubicar:
           unit_of_measurement: m
           mode: box
     orientacion:
-      name: Orientación
-      description: Grados en sentido horario desde arriba de la imagen (0 = arriba, 90 = derecha).
+      name: Orientation
+      description: Degrees clockwise from the top of the image (0 = up, 90 = right).
       selector:
         number:
           min: 0
@@ -114,6 +114,6 @@ ubicar:
           step: 5
           mode: box
     quitar:
-      name: Quitar del plano
+      name: Remove from plan
       selector:
         boolean:
