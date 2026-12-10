@@ -8,7 +8,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, ConfigSubentryFlow, SubentryFlowResult
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.selector import (EntitySelector, EntitySelectorConfig, NumberSelector,
+from homeassistant.helpers.selector import (DeviceSelector, DeviceSelectorConfig, NumberSelector,
                                             NumberSelectorConfig, NumberSelectorMode, SelectOptionDict,
                                             SelectSelector, SelectSelectorConfig, SelectSelectorMode,
                                             TextSelector)
@@ -16,6 +16,8 @@ from homeassistant.helpers.selector import (EntitySelector, EntitySelectorConfig
 from .const import CONF_DEVICE_ID, CONF_ENTITY_ID, DOMAIN, ICONOS, SUBENTRY_UBICACION, TIPOS
 
 AUTO = "auto"
+DOMINIOS = ["light", "switch", "camera", "media_player", "climate", "fan", "vacuum", "cover",
+            "binary_sensor", "sensor", "lock", "remote"]
 
 
 class CasaPlanoFlow(ConfigFlow, domain=DOMAIN):
@@ -46,17 +48,30 @@ class UbicacionFlow(ConfigSubentryFlow):
         return [SelectOptionDict(value=a["id"], label=a.get("nombre", a["id"])) for a in areas]
 
     # --- alta -------------------------------------------------------------------------
+    def _entidad_principal(self, device_id: str) -> str | None:
+        """La entidad que representa al dispositivo en el plano: la de uso principal (no diagnóstico)."""
+        ents = [e for e in er.async_entries_for_device(er.async_get(self.hass), device_id)
+                if e.platform != DOMAIN and not e.hidden_by and not e.disabled_by]
+        if not ents:
+            return None
+        ya = {s.unique_id for s in self._get_entry().subentries.values()}
+        orden = lambda e: (bool(e.entity_category), e.entity_id in ya,  # noqa: E731
+                           DOMINIOS.index(e.domain) if e.domain in DOMINIOS else 99, e.entity_id)
+        return sorted(ents, key=orden)[0].entity_id
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors = {}
         if user_input is not None:
-            e = user_input[CONF_ENTITY_ID]
-            if any(s.unique_id == e for s in self._get_entry().subentries.values()):
+            e = self._entidad_principal(user_input[CONF_DEVICE_ID])
+            if e is None:
+                errors["base"] = "sin_entidades"
+            elif any(s.unique_id == e for s in self._get_entry().subentries.values()):
                 errors["base"] = "ya_existe"
             else:
                 self.datos = {CONF_ENTITY_ID: e, "actual": self._coord().data["dispositivos"].get(e) or {}}
                 return await self.async_step_area()
         return self.async_show_form(step_id="user", errors=errors, data_schema=vol.Schema(
-            {vol.Required(CONF_ENTITY_ID): EntitySelector(EntitySelectorConfig())}))
+            {vol.Required(CONF_DEVICE_ID): DeviceSelector(DeviceSelectorConfig())}))
 
     # --- cambiar ------------------------------------------------------------------------
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:

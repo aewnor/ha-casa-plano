@@ -20,9 +20,9 @@
       "step": {
         "user": {
           "title": "Ubicar en el plano",
-          "description": "Elige la entidad que se dibujará en el plano (la luz, el sensor o la cámara del dispositivo).",
+          "description": "Elige el dispositivo que se dibujará en el plano.",
           "data": {
-            "entity_id": "Entidad"
+            "device_id": "Dispositivo"
           }
         },
         "area": {
@@ -47,7 +47,8 @@
         }
       },
       "error": {
-        "ya_existe": "Esa entidad ya tiene ubicación; cámbiala desde su subentrada.",
+        "sin_entidades": "Ese dispositivo no tiene entidades que se puedan colocar.",
+        "ya_existe": "Ese dispositivo ya tiene ubicación; cámbiala desde su subentrada.",
         "faltan_posicion": "Pon la posición horizontal y vertical.",
         "no_guardado": "No se ha podido guardar la ubicación."
       },
