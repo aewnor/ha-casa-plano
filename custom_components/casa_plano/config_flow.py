@@ -126,4 +126,16 @@ class UbicacionFlow(ConfigSubentryFlow):
             def_("nombre", actual.get("nombre")): TextSelector(),
         })
         return self.async_show_form(step_id="posicion", data_schema=schema, errors=errors, description_placeholders={
-            "area": area.get("nombre", area["id"]), "error": self.datos.get("error", "")})
+            "area": area.get("nombre", area["id"]), "error": self.datos.get("error", ""),
+            "mapa": self._mapa_md(misma)})
+
+    def _mapa_md(self, misma: bool) -> str:
+        """Mapa actual del dispositivo (si ya está colocado) y enlace al panel para colocarlo tocando la imagen."""
+        e = self.datos[CONF_ENTITY_ID]
+        ent = er.async_get(self.hass).async_get(e)
+        enlace = f"/casa-plano?dispositivo={ent.device_id}" if ent and ent.device_id else "/casa-plano"
+        md = f"**Más fácil: [colócalo tocando sobre la imagen en el panel Casa plano]({enlace}).**\n\n"
+        st = self.hass.states.get(f"image.{e.split('.', 1)[1]}_mapa_plano")
+        if misma and st and st.attributes.get("entity_picture"):
+            md += f"Posición actual:\n\n![Mapa]({st.attributes['entity_picture']})\n\n"
+        return md

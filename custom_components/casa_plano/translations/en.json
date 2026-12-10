@@ -34,7 +34,7 @@
         },
         "posicion": {
           "title": "Posición en {area}",
-          "description": "Pon la posición en la imagen del área: porcentaje desde el borde izquierdo (horizontal) y desde el superior (vertical). Orientación en grados: 0 = arriba de la imagen, 90 = derecha. {error}",
+          "description": "{mapa}Si prefieres teclearla: pon la posición en la imagen del área: porcentaje desde el borde izquierdo (horizontal) y desde el superior (vertical). Orientación en grados: 0 = arriba de la imagen, 90 = derecha. {error}",
           "data": {
             "u": "Horizontal (%)",
             "v": "Vertical (%)",
