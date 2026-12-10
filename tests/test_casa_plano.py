@@ -112,20 +112,15 @@ async def test_imagen_mapa_con_marca(hass, hass_client):
     assert (await r.read())[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-async def test_reconfigurar_posicion_por_porcentaje(hass):
+async def test_reconfigurar_lleva_al_panel(hass):
     entry, _ = await _montar(hass)
     await _areas(hass)
     await hass.services.async_call(DOMAIN, "ubicar", {"entity_id": "light.cocina", "area": "cocina", "u": 0.1, "v": 0.1}, blocking=True)
     await hass.async_block_till_done()
     sub = next(iter(entry.subentries.values()))
     r = await entry.start_subentry_reconfigure_flow(hass, sub.subentry_id)
-    assert r["step_id"] == "area"
-    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"area": "cocina"})
-    assert r["step_id"] == "posicion"
-    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"u": 25, "v": 50, "altura": 1.5, "icono": "sensor", "tipo": "auto"})
-    assert r["type"] is FlowResultType.ABORT and r["reason"] == "reconfigure_successful", r
-    d = entry.runtime_data.data["dispositivos"]["light.cocina"]
-    assert d["u"] == 0.25 and d["v"] == 0.5 and d["y"] == 1.5 and d["icono"] == "sensor"
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "abrir_panel"
+    assert r["description_placeholders"]["enlace"].startswith("/casa-plano?dispositivo=")
 
 
 async def test_websocket_estado(hass, hass_ws_client):

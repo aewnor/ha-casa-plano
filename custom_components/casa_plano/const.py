@@ -13,7 +13,7 @@ PANEL_URL = "casa-plano"
 PANEL_NOMBRE = "casa-plano-panel"
 PANEL_JS = "/casa_plano/casa-plano-panel.js"
 DISPOSITIVO_JS = "/casa_plano/casa-plano-dispositivo.js"  # tarjeta en la página de cada dispositivo
-VERSION = "0.3.1"  # va en la URL de los JS para que el navegador no use los viejos
+VERSION = "0.3.2"  # va en la URL de los JS para que el navegador no use los viejos
 
 # Iconos de 7x7 que sabe pintar el plano (casa-render.js ICONOS).
 ICONOS = ["luz", "sensor", "camara", "altavoz", "pantalla", "clima", "robot", "enchufe", "radar", "otro"]

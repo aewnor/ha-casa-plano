@@ -24,36 +24,13 @@
           "data": {
             "device_id": "Dispositivo"
           }
-        },
-        "area": {
-          "title": "Área",
-          "description": "¿En qué área está {entidad}?",
-          "data": {
-            "area": "Área"
-          }
-        },
-        "posicion": {
-          "title": "Posición en {area}",
-          "description": "{mapa}Si prefieres teclearla: pon la posición en la imagen del área: porcentaje desde el borde izquierdo (horizontal) y desde el superior (vertical). Orientación en grados: 0 = arriba de la imagen, 90 = derecha. {error}",
-          "data": {
-            "u": "Horizontal (%)",
-            "v": "Vertical (%)",
-            "altura": "Altura sobre el suelo",
-            "orientacion": "Orientación",
-            "icono": "Imagen en el plano (icono)",
-            "tipo": "Tipo",
-            "nombre": "Nombre en el plano"
-          }
         }
       },
       "error": {
-        "sin_entidades": "Ese dispositivo no tiene entidades que se puedan colocar.",
-        "ya_existe": "Ese dispositivo ya tiene ubicación; cámbiala desde su subentrada.",
-        "faltan_posicion": "Pon la posición horizontal y vertical.",
-        "no_guardado": "No se ha podido guardar la ubicación."
+        "sin_entidades": "Ese dispositivo no tiene entidades que se puedan colocar."
       },
       "abort": {
-        "reconfigure_successful": "Ubicación actualizada."
+        "abrir_panel": "Para colocarlo, toca sobre la imagen del área en el panel: [Abrir Casa plano]({enlace})"
       }
     }
   },
