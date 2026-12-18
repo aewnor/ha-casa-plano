@@ -26,7 +26,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import (CONF_DEVICE_ID, CONF_ENTITY_ID, DISPOSITIVO_JS, DOMAIN, PANEL_JS, PANEL_NOMBRE,
                     PANEL_URL, SUBENTRY_UBICACION, VERSION)
-from .coordinator import CasaPlanoCoordinator
+from .coordinator import CasaPlanoCoordinator, validar_area
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR, Platform.IMAGE]
@@ -149,6 +149,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "casa_plano/estado"})
 @websocket_api.async_response
 async def ws_estado(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
@@ -160,13 +161,28 @@ async def ws_estado(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     connection.send_result(msg["id"], {"areas": list(data["areas"].values()), "dispositivos": data["lista"]})
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "casa_plano/imagen", vol.Required("area"): cv.string})
 @websocket_api.async_response
 async def ws_imagen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
     try:
-        png = await _coordinador(hass).async_leer_imagen(msg["area"])
+        coordinador = _coordinador(hass)
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "no_configurado", str(err))
+        return
+    area = msg["area"]
+    try:
+        validar_area(area)
+    except ValueError as err:
+        connection.send_error(msg["id"], "area_invalida", str(err))
+        return
+    if area not in coordinador.data["areas"]:
+        connection.send_error(msg["id"], "area_desconocida", "área desconocida")
+        return
+    try:
+        png = await coordinador.async_leer_imagen(area)
+    except ValueError as err:
+        connection.send_error(msg["id"], "area_invalida", str(err))
         return
     connection.send_result(msg["id"], {"imagen": base64.b64encode(png).decode() if png else None})
 

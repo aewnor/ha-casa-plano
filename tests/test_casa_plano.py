@@ -135,6 +135,45 @@ async def test_websocket_estado(hass, hass_ws_client):
     assert r["success"] and base64.b64decode(r["result"]["imagen"])[:4] == b"\x89PNG"
 
 
+async def test_websocket_imagen_rechaza_areas_no_validas(hass, hass_ws_client):
+    """casa_plano/imagen solo lee áreas guardadas: ni ../ ni rutas absolutas ni áreas que no existen."""
+    await _montar(hass)
+    await _areas(hass)
+    ws = await hass_ws_client(hass)
+    for n, area in enumerate(["../../secrets", "/etc/passwd", "cocina/../cocina", "Cocina"], start=1):
+        await ws.send_json({"id": n, "type": "casa_plano/imagen", "area": area})
+        r = await ws.receive_json()
+        assert not r["success"] and r["error"]["code"] == "area_invalida"
+    await ws.send_json({"id": 10, "type": "casa_plano/imagen", "area": "salon"})
+    r = await ws.receive_json()
+    assert not r["success"] and r["error"]["code"] == "area_desconocida"
+
+
+async def test_websocket_solo_admin(hass, hass_ws_client, hass_read_only_access_token):
+    await _montar(hass)
+    await _areas(hass)
+    ws = await hass_ws_client(hass, hass_read_only_access_token)
+    await ws.send_json({"id": 1, "type": "casa_plano/estado"})
+    r = await ws.receive_json()
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+    await ws.send_json({"id": 2, "type": "casa_plano/imagen", "area": "cocina"})
+    r = await ws.receive_json()
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+
+
+async def test_leer_imagen_no_sale_de_la_carpeta(hass):
+    """Defensa en profundidad: el coordinador tampoco lee fuera de su carpeta."""
+    entry, _ = await _montar(hass)
+    await _areas(hass)
+    coordinador = entry.runtime_data
+    assert (await coordinador.async_leer_imagen("cocina"))[:4] == b"\x89PNG"
+    for area in ("../../secrets", "/etc/passwd", "desconocida"):
+        with pytest.raises(ValueError):
+            await coordinador.async_leer_imagen(area)
+    with pytest.raises(ValueError):
+        coordinador._ruta("../fuera")
+
+
 async def test_subir_area_con_marco_recoloca_en_metros(hass):
     """Al cambiar la imagen por otra con más contexto, el dispositivo sigue en el mismo sitio."""
     entry, _ = await _montar(hass)
