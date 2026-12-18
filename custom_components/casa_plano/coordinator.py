@@ -91,7 +91,17 @@ class CasaPlanoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.data = indexar(self._datos)
 
     def _ruta(self, area: str) -> str:
-        return os.path.join(self._carpeta, f"{area}.png")
+        """Ruta de la imagen del área, siempre dentro de la carpeta de imágenes.
+
+        El área se valida (minúsculas, números y _) y, además, la ruta resuelta tiene que quedar
+        dentro de la carpeta: ni «../» ni rutas absolutas pueden salir de ella.
+        """
+        validar_area(area)
+        carpeta = os.path.realpath(self._carpeta)
+        ruta = os.path.realpath(os.path.join(carpeta, f"{area}.png"))
+        if os.path.dirname(ruta) != carpeta:
+            raise ValueError("la imagen del área tiene que estar en la carpeta de Casa plano")
+        return ruta
 
     def _escribir_imagen(self, area: str, png: bytes) -> None:
         os.makedirs(self._carpeta, exist_ok=True)
@@ -108,6 +118,10 @@ class CasaPlanoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
     async def async_leer_imagen(self, area: str) -> bytes | None:
+        """Imagen de un área guardada. Lanza ValueError si el área no es válida o no existe."""
+        validar_area(area)
+        if area not in self._datos["areas"]:
+            raise ValueError("área desconocida")
         return await self.hass.async_add_executor_job(self._leer_imagen, area)
 
     async def _guardar(self, datos: dict[str, Any]) -> None:

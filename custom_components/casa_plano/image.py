@@ -82,7 +82,10 @@ class MapaImagen(CoordinatorEntity[CasaPlanoCoordinator], ImageEntity):
             if not d:
                 return None
             data = self.coordinator.data
-            base = await self.coordinator.async_leer_imagen(d.get("area")) if d.get("area") else None
+            try:
+                base = await self.coordinator.async_leer_imagen(d.get("area")) if d.get("area") else None
+            except ValueError:  # área que ya no existe o no válida: se pinta sin planta
+                base = None
             otros = [(x["u"], x["v"]) for x in data.get("lista", []) if x.get("area") == d.get("area") and x is not d]
             pie = d.get("nombre") or self.origen
             if d.get("y") is not None:
