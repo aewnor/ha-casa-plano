@@ -23,6 +23,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import (CONF_DEVICE_ID, CONF_ENTITY_ID, DISPOSITIVO_JS, DOMAIN, PANEL_JS, PANEL_NOMBRE,
                     PANEL_URL, SUBENTRY_UBICACION, VERSION)
@@ -33,15 +34,19 @@ PLATFORMS = [Platform.SENSOR, Platform.IMAGE]
 SERVICIO_SUBIR_AREA = "subir_area"
 SERVICIO_SUBIR_DATOS = "subir_datos"
 SERVICIO_UBICAR = "ubicar"
+MAX_IMAGEN = 20 * 1024 * 1024  # bytes ya decodificados: una planta no necesita más y evita llenar el disco
 
 type CasaPlanoConfigEntry = ConfigEntry[CasaPlanoCoordinator]
 
 
 def _decodificar(valor: Any) -> bytes:
     try:
-        return base64.b64decode(valor, validate=True)
+        datos = base64.b64decode(valor, validate=True)
     except (binascii.Error, TypeError, ValueError) as err:
         raise vol.Invalid("la imagen tiene que venir en base64") from err
+    if len(datos) > MAX_IMAGEN:
+        raise vol.Invalid(f"la imagen no puede pasar de {MAX_IMAGEN // (1024 * 1024)} MB")
+    return datos
 
 
 _AREA_DATOS = vol.Schema({
@@ -129,9 +134,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             raise HomeAssistantError(str(err)) from err
         await _sincronizar(hass, entry)
 
-    hass.services.async_register(DOMAIN, SERVICIO_SUBIR_AREA, subir_area, schema=SCHEMA_SUBIR_AREA)
-    hass.services.async_register(DOMAIN, SERVICIO_SUBIR_DATOS, subir_datos, schema=SCHEMA_SUBIR_DATOS)
-    hass.services.async_register(DOMAIN, SERVICIO_UBICAR, ubicar, schema=SCHEMA_UBICAR)
+    # escriben ficheros e imágenes en el disco de HA: solo administradores, como el panel y sus comandos
+    async_register_admin_service(hass, DOMAIN, SERVICIO_SUBIR_AREA, subir_area, schema=SCHEMA_SUBIR_AREA)
+    async_register_admin_service(hass, DOMAIN, SERVICIO_SUBIR_DATOS, subir_datos, schema=SCHEMA_SUBIR_DATOS)
+    async_register_admin_service(hass, DOMAIN, SERVICIO_UBICAR, ubicar, schema=SCHEMA_UBICAR)
 
     websocket_api.async_register_command(hass, ws_estado)
     websocket_api.async_register_command(hass, ws_imagen)
